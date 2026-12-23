@@ -435,7 +435,7 @@ public class ZombieGameView extends View {
         for(Enemy e:enemies)drawEnemy(c,e);
         drawPlayerSprite(c);
         if(SystemClock.uptimeMillis()<damageBoostUntil){
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0xaa da9cf0);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0xaada9cf0);
             c.drawCircle(px,py,52,p);p.setStyle(Paint.Style.FILL);
         }
         if(selectedHero==1&&SystemClock.uptimeMillis()<shieldUntil){
