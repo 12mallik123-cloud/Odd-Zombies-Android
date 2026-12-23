@@ -1,6 +1,7 @@
 package com.oddzombies.game;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -26,6 +27,10 @@ public class ZombieGameView extends View {
     private float moveX, moveY;
     private boolean firing, started, dead, choosingHero = true;
     private int hp = 100, kills, wave = 1, score, ammo = 12;
+    private int bestScore;
+    private boolean savedRun;
+    private int joystickPointer = -1, firePointer = -1;
+    private long lastMedicRegen;
     private long lastFrame = System.currentTimeMillis();
     private long lastDamage, lastShot, lastSpawn;
     private long dashUntil, lastDash;
@@ -50,6 +55,7 @@ public class ZombieGameView extends View {
         super(context);
         setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         setFocusable(true);
+        bestScore = context.getSharedPreferences("odd_zombies", Context.MODE_PRIVATE).getInt("best_score", 0);
     }
 
     @Override protected void onDraw(Canvas raw) {
@@ -95,6 +101,7 @@ public class ZombieGameView extends View {
         }
         box(c,350,420,260,66,0xff354a38,0xffbce36f);
         text(c,"START SURVIVAL",480,462,22,0xffe9f1dc,true);
+        text(c,"BEST SCORE  "+bestScore,480,405,14,0xffe9c77f,true);
         text(c,"OFFLINE • SURVIVE THE WAVES",480,510,13,0xff81918b,false);
     }
 
@@ -107,6 +114,7 @@ public class ZombieGameView extends View {
         playerX=clamp(playerX+moveX*speed*dt,28,932);
         playerY=clamp(playerY+moveY*speed*dt,78,505);
 
+        if(hero==2 && now-lastMedicRegen>8000 && hp<100){hp=Math.min(100,hp+3);lastMedicRegen=now;}
         if(now-lastSpawn>Math.max(330,1250-wave*55)){
             spawnEnemy(); lastSpawn=now;
         }
@@ -188,12 +196,17 @@ public class ZombieGameView extends View {
         text(c,"WAVE "+wave,100,39,18,0xffdce6d3,true);
         text(c,"KILLS "+kills,265,39,18,0xffdce6d3,true);
         text(c,"SCORE "+score,430,39,18,0xffdce6d3,true);
-        text(c,"AMMO "+ammo,595,39,18,0xffe9c77f,true);
+        text(c,"AMMO "+ammo,575,39,18,0xffe9c77f,true);
+        text(c,"BEST "+bestScore,700,39,15,0xffb9c99f,true);
         box(c,755,24,150,12,0xff39423b,0xff39423b);
         box(c,755,24,150*hp/100f,12,0xffb6d36e,0xffb6d36e);
     }
 
     private void drawGameOver(Canvas c){
+        if(!savedRun){
+            if(score>bestScore){bestScore=score;getContext().getSharedPreferences("odd_zombies",Context.MODE_PRIVATE).edit().putInt("best_score",bestScore).apply();}
+            savedRun=true;
+        }
         paint.setColor(0xc9080d12);c.drawRect(0,0,W,H,paint);
         text(c,"OVERRUN",480,220,48,0xffe6b46c,true);
         text(c,"KILLS  "+kills+"     SCORE  "+score,480,266,21,0xffe6e8d8,true);
@@ -214,8 +227,9 @@ public class ZombieGameView extends View {
     private float distance(float x1,float y1,float x2,float y2){return (float)Math.hypot(x1-x2,y1-y2);}
 
     @Override public boolean onTouchEvent(MotionEvent e){
-        float x=e.getX()*W/getWidth(),y=e.getY()*H/getHeight();
         int action=e.getActionMasked();
+        int index=e.getActionIndex();
+        float x=e.getX(index)*W/getWidth(), y=e.getY(index)*H/getHeight();
         if(!started){
             if(action==MotionEvent.ACTION_DOWN){
                 if(y>250&&y<400){int pick=(int)((x-190)/205);if(pick>=0&&pick<3)hero=pick;}
@@ -228,24 +242,45 @@ public class ZombieGameView extends View {
             if(action==MotionEvent.ACTION_DOWN&&y>285&&y<390&&x>300&&x<660)resetGame();
             return true;
         }
-        if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_MOVE){
+        if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
+            int id=e.getPointerId(index);
             if(x<245&&y>365){
-                moveX=clamp((x-112)/62f,-1,1);moveY=clamp((y-455)/62f,-1,1);
-                float d=(float)Math.hypot(moveX,moveY);if(d>1){moveX/=d;moveY/=d;}
-            }else if(x>745&&y>395)firing=true;
-            else if(x>575&&x<730&&y>420&&System.currentTimeMillis()-lastDash>1800){
+                joystickPointer=id;
+                updateJoystick(e,index);
+            }else if(x>745&&y>395){
+                firePointer=id; firing=true;
+            }else if(x>575&&x<730&&y>420&&System.currentTimeMillis()-lastDash>1800){
                 dashUntil=System.currentTimeMillis()+220;lastDash=System.currentTimeMillis();
             }
             return true;
         }
-        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
-            moveX=moveY=0;firing=false;return true;
+        if(action==MotionEvent.ACTION_MOVE){
+            if(joystickPointer!=-1){
+                int p=e.findPointerIndex(joystickPointer);
+                if(p>=0)updateJoystick(e,p);
+            }
+            return true;
+        }
+        if(action==MotionEvent.ACTION_POINTER_UP||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+            if(action==MotionEvent.ACTION_CANCEL){
+                joystickPointer=firePointer=-1;moveX=moveY=0;firing=false;return true;
+            }
+            int id=e.getPointerId(index);
+            if(id==joystickPointer){joystickPointer=-1;moveX=moveY=0;}
+            if(id==firePointer){firePointer=-1;firing=false;}
+            return true;
         }
         return true;
     }
 
+    private void updateJoystick(MotionEvent e,int pointer){
+        float x=e.getX(pointer)*W/getWidth(), y=e.getY(pointer)*H/getHeight();
+        moveX=clamp((x-112)/62f,-1,1);moveY=clamp((y-455)/62f,-1,1);
+        float d=(float)Math.hypot(moveX,moveY);if(d>1){moveX/=d;moveY/=d;}
+    }
+
     private void resetGame(){
         enemies.clear();bullets.clear();playerX=480;playerY=280;hp=100;kills=0;score=0;wave=1;ammo=12;
-        dead=false;firing=false;moveX=moveY=0;lastFrame=System.currentTimeMillis();lastSpawn=lastFrame;
+        dead=false;savedRun=false;firing=false;joystickPointer=firePointer=-1;moveX=moveY=0;lastMedicRegen=System.currentTimeMillis();lastFrame=System.currentTimeMillis();lastSpawn=lastFrame;
     }
 }
