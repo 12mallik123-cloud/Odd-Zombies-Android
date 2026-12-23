@@ -58,7 +58,8 @@ def main() -> None:
     for animation, count in (("walk", 17), ("attack", 9)):
         for index in range(count):
             name = f"graphics/zombie/{animation}_{index:02d}.png"
-            if png_dimensions(read(name), name) != (288, 311):
+            expected_size = (288, 311) if animation == "walk" else (318, 294)
+            if png_dimensions(read(name), name) != expected_size:
                 fail(f"{name} has an unexpected frame size")
 
     directions = ("down", "downleft", "left", "upleft",
