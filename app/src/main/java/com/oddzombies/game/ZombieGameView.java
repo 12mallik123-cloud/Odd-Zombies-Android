@@ -112,10 +112,12 @@ public class ZombieGameView extends View {
         viewOffsetY=(getHeight()-H*viewScale)/2f;
         raw.save();raw.translate(viewOffsetX,viewOffsetY);raw.scale(viewScale,viewScale);
         worldTime=SystemClock.uptimeMillis()/1000f;
-        drawBackdrop(raw);
-        if(!started)drawMenu(raw);
-        else{
+        if(!started){
+            drawBackdrop(raw);
+            drawMenu(raw);
+        }else{
             if(!dead&&!paused)updateGame();
+            drawBackdrop(raw);
             drawWorldActors(raw);
             drawHud(raw);
             if(paused)drawPause(raw);
