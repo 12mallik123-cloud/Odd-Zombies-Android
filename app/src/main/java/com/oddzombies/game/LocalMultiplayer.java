@@ -120,7 +120,11 @@ public final class LocalMultiplayer {
 
     private void removeStalePeers() {
         long now = System.currentTimeMillis();
-        peers.entrySet().removeIf(entry -> now - entry.getValue().lastSeen > PEER_TIMEOUT_MS);
+        for (Map.Entry<String, Peer> entry : peers.entrySet()) {
+            if (now - entry.getValue().lastSeen > PEER_TIMEOUT_MS) {
+                peers.remove(entry.getKey(), entry.getValue());
+            }
+        }
         if (peers.isEmpty()) {
             main.post(() -> listener.onRemotePlayer(remoteX, remoteY, remoteHp, false));
             status("HOST READY • waiting for player");
