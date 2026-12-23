@@ -39,10 +39,19 @@ public class ZombieGameView extends View {
     private static final String[] HERO={"SCOUT","TANK","MEDIC"};
     private static final String[] HERO_DESC={"QUICK HANDS","HEAVY HITTER","FIELD SUPPORT"};
     private static final int[] HERO_COLOR={0xffe7b66f,0xffcf7966,0xff80c7ad};
+    private static final String[] WEAPON_NAMES={"PISTOL","SMG","SHOTGUN","RIFLE"};
+    private static final int[] WEAPON_MAG={12,24,6,10};
+    private static final long[] WEAPON_DELAY={300,115,640,420};
+    private static final float[] WEAPON_DAMAGE={1.65f,.78f,1.0f,3.5f};
+    private static final float[] WEAPON_SPREAD={.035f,.13f,.42f,.012f};
+    private static final int[] WEAPON_PELLETS={1,1,6,1};
+    private static final float[] WEAPON_SPEED={570f,610f,440f,820f};
     private int selectedHero;
+    private int weaponType;
+    private final int[] weaponAmmo={12,24,6,10};
     private float px=960,py=540,mx,my;
     private float cameraX=480,cameraY=270;
-    private int hp=100,ammo=18,kills,score,wave=1,best;
+    private int hp=100,ammo=12,kills,score,wave=1,best;
     private int combo,comboBest;
     private long comboAt,lastFrame,lastSpawn,lastShot,lastDamage,lastDash,lastReload,lastMedic;
     private long dashUntil,damageFlash,toastUntil;
@@ -73,8 +82,10 @@ public class ZombieGameView extends View {
         }
     }
     private static final class Bullet {
-        float x,y,vx,vy,life=1.45f;
-        Bullet(float x,float y,float vx,float vy){this.x=x;this.y=y;this.vx=vx;this.vy=vy;}
+        float x,y,vx,vy,life=1.45f,damage;
+        Bullet(float x,float y,float vx,float vy,float damage){
+            this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.damage=damage;
+        }
     }
     private static final class EnemyProjectile {
         float x,y,vx,vy,life=2.2f;
@@ -163,7 +174,7 @@ public class ZombieGameView extends View {
     }
 
     private void drawHero(Canvas c,float x,float y,int hero){
-        if(sprites!=null)sprites.drawHero(c,x,y,hero,0,0f,.72f,worldTime);
+        if(sprites!=null)sprites.drawHero(c,x,y,hero,weaponType,0,0f,.72f,worldTime);
     }
 
     private float aimAngle(){
@@ -177,7 +188,7 @@ public class ZombieGameView extends View {
 
     private void drawPlayerSprite(Canvas c){
         int mode=reloading?3:(fireHeld?2:((Math.abs(mx)+Math.abs(my)>.08f)?1:0));
-        if(sprites!=null)sprites.drawHero(c,px,py,selectedHero,mode,aimAngle(),1.08f,worldTime);
+        if(sprites!=null)sprites.drawHero(c,px,py,selectedHero,weaponType,mode,aimAngle(),1.08f,worldTime);
     }
 
     private void startRun(){
@@ -200,11 +211,12 @@ public class ZombieGameView extends View {
         cameraX=clamp(px-W/2f,0,WORLD_W-W);
         cameraY=clamp(py-H/2f,0,WORLD_H-H);
         if(selectedHero==2&&now-lastMedic>7000&&hp<100){hp=Math.min(100,hp+2);lastMedic=now;showToast("MEDIC PASSIVE +2");}
-        if(fireHeld&&!reloading&&now-lastShot>(selectedHero==0?175:selectedHero==1?285:235)){
-            if(ammo>0){shoot();ammo--;lastShot=now;}
+        long fireDelay=WEAPON_DELAY[weaponType]-(selectedHero==0?35:selectedHero==1?-35:0);
+        if(fireHeld&&!reloading&&now-lastShot>Math.max(75,fireDelay)){
+            if(ammo>0){shoot();ammo--;weaponAmmo[weaponType]=ammo;lastShot=now;}
             else beginReload();
         }
-        if(reloading&&now-lastReload>1050){ammo=18;reloading=false;sound(3);}
+        if(reloading&&now-lastReload>1050){ammo=WEAPON_MAG[weaponType];weaponAmmo[weaponType]=ammo;reloading=false;sound(3);}
         if(now-lastSpawn>Math.max(310,1250-wave*42)){
             spawnEnemy();lastSpawn=now;
         }
@@ -252,16 +264,24 @@ public class ZombieGameView extends View {
         float dx=manualAim?aimX:(target==null?1:target.x-px);
         float dy=manualAim?aimY:(target==null?0:target.y-py);
         float d=Math.max(1,(float)Math.hypot(dx,dy));
-        float spread=(rng.nextFloat()-.5f)*(selectedHero==1?.12f:.045f);
-        float vx=dx/d,vy=dy/d;
-        float cos=(float)Math.cos(spread),sin=(float)Math.sin(spread);
-        bullets.add(new Bullet(px,py,(vx*cos-vy*sin)*570,(vx*sin+vy*cos)*570));
-        burst(px+vx*15,py+vy*15,3,GOLD);
+        float baseX=dx/d,baseY=dy/d;
+        float speed=WEAPON_SPEED[weaponType];
+        float damage=WEAPON_DAMAGE[weaponType]*(selectedHero==1?1.2f:1f);
+        int pellets=WEAPON_PELLETS[weaponType];
+        float spreadWidth=WEAPON_SPREAD[weaponType];
+        for(int i=0;i<pellets;i++){
+            float spread=pellets==1?(rng.nextFloat()-.5f)*spreadWidth:
+                    (i-(pellets-1)/2f)*spreadWidth/(pellets-1);
+            float cos=(float)Math.cos(spread),sin=(float)Math.sin(spread);
+            float vx=baseX*cos-baseY*sin,vy=baseX*sin+baseY*cos;
+            bullets.add(new Bullet(px+vx*15,py+vy*15,vx*speed,vy*speed,damage));
+        }
+        burst(px+baseX*18,py+baseY*18,weaponType==2?14:4,weaponType==2?0xffffd28c:GOLD);
         sound(1);
     }
 
     private void beginReload(){
-        if(!reloading&&ammo<18){reloading=true;lastReload=SystemClock.uptimeMillis();showToast("RELOADING");sound(2);}
+        if(!reloading&&ammo<WEAPON_MAG[weaponType]){reloading=true;lastReload=SystemClock.uptimeMillis();showToast("RELOADING");sound(2);}
     }
 
     private void updateBullets(float dt){
@@ -343,7 +363,7 @@ public class ZombieGameView extends View {
             Pickup d=it.next();d.life-=dt;
             if(dist(px,py,d.x,d.y)<34){
                 if(d.type==0){hp=Math.min(100,hp+25);showToast("MED KIT +25");}
-                else{ammo=18;reloading=false;showToast("AMMO REFILL");}
+                else{ammo=WEAPON_MAG[weaponType];weaponAmmo[weaponType]=ammo;reloading=false;showToast("AMMO REFILL");}
                 sound(4);burst(d.x,d.y,12,d.type==0?0xff80c7ad:GOLD);it.remove();
             }else if(d.life<=0)it.remove();
         }
@@ -429,7 +449,7 @@ public class ZombieGameView extends View {
         text(c,"SHIFT "+wave,92,38,17,TEXT,true);
         text(c,"KILLS "+kills,222,38,16,TEXT,true);
         text(c,"SCORE "+score,370,38,16,TEXT,true);
-        text(c,"AMMO "+(reloading?"...":ammo+"/18"),535,38,15,GOLD,true);
+        text(c,WEAPON_NAMES[weaponType]+" "+(reloading?"...":ammo+"/"+WEAPON_MAG[weaponType]),535,38,13,GOLD,true);
         text(c,"BEST "+best,685,38,14,0xffb9c99f,true);
         box(c,775,25,126,11,0xff35433c,0xff35433c);
         box(c,775,25,126*hp/100f,11,hp>35?ACID:0xffff715e,hp>35?ACID:0xffff715e);
@@ -554,6 +574,7 @@ public class ZombieGameView extends View {
         if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
             int id=e.getPointerId(index);
             if(y<52&&x>890){paused=true;fireHeld=false;mx=my=0;return true;}
+            if(y<52&&x>465&&x<620){cycleWeapon();return true;}
             if(x<245&&y>365){joyId=id;setJoystick(e,index);}
             else if(x>745&&y>395){fireId=id;fireHeld=true;}
             else if(x>590&&x<730&&y>420){
@@ -579,6 +600,15 @@ public class ZombieGameView extends View {
         return true;
     }
 
+    private void cycleWeapon(){
+        weaponAmmo[weaponType]=ammo;
+        weaponType=(weaponType+1)%WEAPON_NAMES.length;
+        ammo=weaponAmmo[weaponType];
+        reloading=false;
+        showToast("WEAPON • "+WEAPON_NAMES[weaponType]);
+        sound(4);
+    }
+
     private void setAim(float x,float y){
         // Touch coordinates are viewport-relative; convert them into world space before aiming.
         float dx=(x+cameraX)-px,dy=(y+cameraY)-py,d=(float)Math.hypot(dx,dy);
@@ -600,7 +630,7 @@ public class ZombieGameView extends View {
 
     private void resetRun(){
         enemies.clear();bullets.clear();enemyShots.clear();particles.clear();pickups.clear();
-        px=WORLD_W/2f;py=WORLD_H/2f;cameraX=px-W/2f;cameraY=py-H/2f;hp=100;ammo=18;kills=score=0;wave=1;combo=comboBest=waveKills=0;
+        px=WORLD_W/2f;py=WORLD_H/2f;cameraX=px-W/2f;cameraY=py-H/2f;hp=100;weaponType=0;for(int i=0;i<weaponAmmo.length;i++)weaponAmmo[i]=WEAPON_MAG[i];ammo=weaponAmmo[0];kills=score=0;wave=1;combo=comboBest=waveKills=0;
         bossSpawned=false;dead=paused=false;victory=false;saved=false;reloading=false;fireHeld=false;
         joyId=fireId=aimId=-1;mx=my=0;manualAim=false;aimX=1f;aimY=0f;
     }
