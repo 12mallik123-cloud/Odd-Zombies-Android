@@ -36,6 +36,9 @@ final class SpriteBank {
     private final Bitmap[] zombieAttack = new Bitmap[9];
     private final Bitmap[] floorTiles = new Bitmap[7];
     private final Bitmap[] propTiles = new Bitmap[6];
+    private Bitmap mapCache;
+    private final Rect mapSource = new Rect();
+    private final RectF mapDestination = new RectF(0,0,960,540);
     private final Bitmap[] scoutWalk = new Bitmap[8];
     private final Bitmap[] scoutIdle = new Bitmap[8];
     private final Bitmap scoutGun;
@@ -188,59 +191,74 @@ final class SpriteBank {
         return null;
     }
 
-    void drawMap(Canvas canvas, float timeSeconds) {
-        // Continuous textured concrete: authored Kenney tiles, intentionally no blank grid.
-        int[] pattern = {0,1,2,3,4,5,6};
-        for (int row=0; row<9; row++) {
-            for (int col=0; col<15; col++) {
-                int idx = pattern[(col*3 + row*5 + ((col+row)%4)) % pattern.length];
-                Bitmap tile = floorTiles[idx];
-                if (tile != null) {
-                    canvas.drawBitmap(tile, col*64f, row*64f, paint);
-                }
+    void drawMap(Canvas canvas,float timeSeconds,float cameraX,float cameraY) {
+        if(mapCache==null)buildMapCache();
+        int left=Math.max(0,Math.min(960,(int)cameraX));
+        int top=Math.max(0,Math.min(540,(int)cameraY));
+        mapSource.set(left,top,left+960,top+540);
+        canvas.drawBitmap(mapCache,mapSource,mapDestination,paint);
+
+        // Dynamic warning lamps and toxic leak glows are rendered over the cached world.
+        for(int sx=0;sx<2;sx++)for(int sy=0;sy<2;sy++){
+            float ox=sx*960f-cameraX,oy=sy*540f-cameraY;
+            drawVisibleLamp(canvas,56+ox,150+oy,timeSeconds);
+            drawVisibleLamp(canvas,902+ox,150+oy,timeSeconds);
+            drawVisibleLamp(canvas,880+ox,430+oy,timeSeconds);
+            Paint glow=glowPaint;
+            glow.setColor(0x2234f06c);
+            canvas.drawOval(774+ox,292+oy,892+ox,350+oy,glow);
+            glow.setColor(0x4438a85c);
+            canvas.drawOval(794+ox,305+oy,872+ox,342+oy,glow);
+        }
+    }
+
+    private void buildMapCache() {
+        final int mapWidth=1920,mapHeight=1088;
+        mapCache=Bitmap.createBitmap(mapWidth,mapHeight,Bitmap.Config.ARGB_8888);
+        Canvas world=new Canvas(mapCache);
+        int[] pattern={0,1,2,3,4,5,6};
+        for(int row=0;row<17;row++){
+            for(int col=0;col<30;col++){
+                int idx=pattern[(col*3+row*5+((col+row)%4))%pattern.length];
+                Bitmap tile=floorTiles[idx];
+                if(tile!=null)world.drawBitmap(tile,col*64f,row*64f,paint);
             }
         }
+        for(int sx=0;sx<2;sx++)for(int sy=0;sy<2;sy++){
+            float ox=sx*960f,oy=sy*540f;
+            // Loading-bay lanes, cargo, drums and fixed obstacles.
+            Paint detail=detailPaint;
+            detail.setColor(0x775e5a38);detail.setStrokeWidth(4f);
+            world.drawLine(ox+48,oy+118,ox+912,oy+118,detail);
+            world.drawLine(ox+48,oy+470,ox+912,oy+470,detail);
+            detail.setColor(0x665f5738);detail.setStrokeWidth(2f);
+            for(float x=92;x<880;x+=192)world.drawLine(ox+x,oy+120,ox+x+82,oy+120,detail);
+            for(float x=118;x<860;x+=246)world.drawLine(ox+x,oy+468,ox+x+112,oy+468,detail);
+            drawCrate(world,ox+105,oy+176,58,48,0);
+            drawCrate(world,ox+160,oy+198,46,42,1);
+            drawCrate(world,ox+744,oy+148,64,54,2);
+            drawCrate(world,ox+804,oy+194,46,42,0);
+            drawCrate(world,ox+254,oy+432,70,40,1);
+            drawCrate(world,ox+638,oy+418,62,48,2);
+            drawBarrel(world,ox+332,oy+170,19,0xffb55a37);
+            drawBarrel(world,ox+365,oy+178,19,0xff3f7890);
+            drawBarrel(world,ox+690,oy+352,19,0xffb55a37);
+            drawBarrel(world,ox+724,oy+362,19,0xff426d85);
+            drawFence(world,ox+28,oy+82,904,8);
+            drawFence(world,ox+28,oy+506,904,8);
+            drawGrate(world,ox+440,oy+162,72,44);
+            drawGrate(world,ox+522,oy+382,66,42);
+            drawHazardStrip(world,ox+58,oy+462,170,8);
+            drawHazardStrip(world,ox+733,oy+250,9,142);
+        }
+        // A boundary fence closes the exterior edges of the connected depot.
+        drawFence(world,28,64,1864,8);
+        drawFence(world,28,1016,1864,8);
+    }
 
-        // Loading-bay floor markings and service lanes.
-        Paint detail = detailPaint;
-        detail.setColor(0x775e5a38);
-        detail.setStrokeWidth(4f);
-        canvas.drawLine(48,118,912,118,detail);
-        canvas.drawLine(48,470,912,470,detail);
-        detail.setColor(0x665f5738);
-        detail.setStrokeWidth(2f);
-        for(int x=92;x<880;x+=192) canvas.drawLine(x,120,x+82,120,detail);
-        for(int x=118;x<860;x+=246) canvas.drawLine(x,468,x+112,468,detail);
-
-        // Fixed industrial structures. These are solid, visually readable map props.
-        drawCrate(canvas, 105, 176, 58, 48, 0);
-        drawCrate(canvas, 160, 198, 46, 42, 1);
-        drawCrate(canvas, 744, 148, 64, 54, 2);
-        drawCrate(canvas, 804, 194, 46, 42, 0);
-        drawCrate(canvas, 254, 432, 70, 40, 1);
-        drawCrate(canvas, 638, 418, 62, 48, 2);
-        drawBarrel(canvas, 332, 170, 19, 0xffb55a37);
-        drawBarrel(canvas, 365, 178, 19, 0xff3f7890);
-        drawBarrel(canvas, 690, 352, 19, 0xffb55a37);
-        drawBarrel(canvas, 724, 362, 19, 0xff426d85);
-
-        // Perimeter fences, hazard posts, grates, and overhead lamps.
-        drawFence(canvas, 28, 82, 904, 8);
-        drawFence(canvas, 28, 506, 904, 8);
-        drawGrate(canvas, 440, 162, 72, 44);
-        drawGrate(canvas, 522, 382, 66, 42);
-        drawHazardStrip(canvas, 58, 462, 170, 8);
-        drawHazardStrip(canvas, 733, 250, 9, 142);
-        drawLamp(canvas, 56, 150, timeSeconds);
-        drawLamp(canvas, 902, 150, timeSeconds);
-        drawLamp(canvas, 880, 430, timeSeconds);
-
-        // Small toxic leak and pooled light on the right side of the depot.
-        Paint glow = glowPaint;
-        glow.setColor(0x2234f06c);
-        canvas.drawOval(774,292,892,350,glow);
-        glow.setColor(0x4438a85c);
-        canvas.drawOval(794,305,872,342,glow);
+    private void drawVisibleLamp(Canvas c,float x,float y,float time) {
+        if(x<-40||x>1000||y<-40||y>580)return;
+        drawLamp(c,x,y,time);
     }
 
     private void drawCrate(Canvas c,float x,float y,float w,float h,int variant) {
