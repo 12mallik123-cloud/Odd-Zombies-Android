@@ -54,7 +54,7 @@ public class ZombieGameView extends View {
     private int hp=100,ammo=12,kills,score,wave=1,best;
     private int combo,comboBest;
     private long comboAt,lastFrame,lastSpawn,lastShot,lastDamage,lastDash,lastReload,lastMedic;
-    private long dashUntil,shieldUntil,damageFlash,toastUntil;
+    private long dashUntil,shieldUntil,damageBoostUntil,damageFlash,toastUntil;
     private String toast="";
     private int joyId=-1,fireId=-1;
     private boolean saved;
@@ -269,7 +269,7 @@ public class ZombieGameView extends View {
         float d=Math.max(1,(float)Math.hypot(dx,dy));
         float baseX=dx/d,baseY=dy/d;
         float speed=WEAPON_SPEED[weaponType];
-        float damage=WEAPON_DAMAGE[weaponType]*(selectedHero==1?1.2f:1f);
+        float damage=WEAPON_DAMAGE[weaponType]*(selectedHero==1?1.2f:1f)*(SystemClock.uptimeMillis()<damageBoostUntil?1.7f:1f);
         int pellets=WEAPON_PELLETS[weaponType];
         float spreadWidth=WEAPON_SPREAD[weaponType];
         for(int i=0;i<pellets;i++){
@@ -302,7 +302,7 @@ public class ZombieGameView extends View {
                         combo++;comboAt=SystemClock.uptimeMillis();comboBest=Math.max(comboBest,combo);
                         score+=points+Math.min(200,combo*3);
                         if(kills%8==0)hp=Math.min(100,hp+3);
-                        if(rng.nextFloat()<.18f)pickups.add(new Pickup(e.x,e.y,rng.nextInt(2)));
+                        if(rng.nextFloat()<.18f)pickups.add(new Pickup(e.x,e.y,rng.nextFloat()<.10f?2:rng.nextInt(2)));
                         sound(e.type==2?5:4);
                     }
                     break;
@@ -389,7 +389,8 @@ public class ZombieGameView extends View {
             Pickup d=it.next();d.life-=dt;
             if(dist(px,py,d.x,d.y)<34){
                 if(d.type==0){hp=Math.min(100,hp+25);showToast("MED KIT +25");}
-                else{ammo=WEAPON_MAG[weaponType];weaponAmmo[weaponType]=ammo;reloading=false;showToast("AMMO REFILL");}
+                else if(d.type==1){ammo=WEAPON_MAG[weaponType];weaponAmmo[weaponType]=ammo;reloading=false;showToast("AMMO REFILL");}
+                else{damageBoostUntil=SystemClock.uptimeMillis()+6500;showToast("DAMAGE BOOST • 6.5 SEC");}
                 sound(4);burst(d.x,d.y,12,d.type==0?0xff80c7ad:GOLD);it.remove();
             }else if(d.life<=0)it.remove();
         }
@@ -417,8 +418,9 @@ public class ZombieGameView extends View {
         }
         p.setAlpha(255);
         for(Pickup d:pickups){
-            int col=d.type==0?0xff80c7ad:GOLD;
-            circle(c,d.x,d.y,13,col);text(c,d.type==0?"+":"A",d.x,d.y+5,14,0xff142126,true);
+            int col=d.type==0?0xff80c7ad:d.type==1?GOLD:0xffc48dff;
+            circle(c,d.x,d.y,13,col);
+            text(c,d.type==0?"+":d.type==1?"A":"D",d.x,d.y+5,14,0xff142126,true);
         }
         for(Bullet b:bullets){
             p.setColor(0x99ffbd69);p.setStrokeWidth(3);
@@ -432,6 +434,10 @@ public class ZombieGameView extends View {
         }
         for(Enemy e:enemies)drawEnemy(c,e);
         drawPlayerSprite(c);
+        if(SystemClock.uptimeMillis()<damageBoostUntil){
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0xaa da9cf0);
+            c.drawCircle(px,py,52,p);p.setStyle(Paint.Style.FILL);
+        }
         if(selectedHero==1&&SystemClock.uptimeMillis()<shieldUntil){
             p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0xaa8bd7e8);
             c.drawCircle(px,py,43,p);p.setStyle(Paint.Style.FILL);
@@ -696,7 +702,7 @@ public class ZombieGameView extends View {
         enemies.clear();bullets.clear();enemyShots.clear();particles.clear();pickups.clear();
         px=WORLD_W/2f;py=WORLD_H/2f;cameraX=px-W/2f;cameraY=py-H/2f;hp=100;weaponType=0;for(int i=0;i<weaponAmmo.length;i++)weaponAmmo[i]=WEAPON_MAG[i];ammo=weaponAmmo[0];kills=score=0;wave=1;combo=comboBest=waveKills=0;
         bossSpawned=false;dead=paused=false;victory=false;saved=false;reloading=false;fireHeld=false;
-        joyId=fireId=aimId=-1;mx=my=0;manualAim=false;aimX=1f;aimY=0f;shieldUntil=0;
+        joyId=fireId=aimId=-1;mx=my=0;manualAim=false;aimX=1f;aimY=0f;shieldUntil=damageBoostUntil=0;
     }
     @Override protected void onDetachedFromWindow(){
         super.onDetachedFromWindow();if(tones!=null)tones.release();setKeepScreenOn(false);
