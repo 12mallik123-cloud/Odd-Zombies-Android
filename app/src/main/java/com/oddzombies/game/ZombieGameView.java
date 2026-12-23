@@ -563,7 +563,8 @@ public class ZombieGameView extends View {
     }
 
     private void setAim(float x,float y){
-        float dx=x-px,dy=y-py,d=(float)Math.hypot(dx,dy);
+        // Touch coordinates are viewport-relative; convert them into world space before aiming.
+        float dx=(x+cameraX)-px,dy=(y+cameraY)-py,d=(float)Math.hypot(dx,dy);
         if(d>12f){aimX=dx/d;aimY=dy/d;manualAim=true;}
     }
 
