@@ -23,6 +23,10 @@ final class SpriteBank {
     private final Bitmap[] zombieAttack = new Bitmap[9];
     private final Bitmap[] floorTiles = new Bitmap[7];
     private final Bitmap[] propTiles = new Bitmap[6];
+    private final Bitmap[] scoutWalk = new Bitmap[8];
+    private final Bitmap[] scoutIdle = new Bitmap[8];
+    private final Bitmap scoutGun;
+    private static final String[] SCOUT_DIRS = {"down","downleft","left","upleft","up","upright","right","downright"};
 
     private static final int[][] HERO_RECTS = {
         // Scout: soldier1
@@ -48,6 +52,11 @@ final class SpriteBank {
             zombieAttack[i] = load(String.format(java.util.Locale.US,
                     "graphics/zombie/attack_%02d.png", i));
         }
+        scoutGun = load("graphics/kenney/weapon_gun.png");
+        for(int i=0;i<SCOUT_DIRS.length;i++){
+            scoutWalk[i]=load("graphics/player/scout_walk_"+SCOUT_DIRS[i]+".png",2);
+            scoutIdle[i]=load("graphics/player/scout_idle_"+SCOUT_DIRS[i]+".png",2);
+        }
     }
 
     private String tilePath(int id) {
@@ -55,9 +64,14 @@ final class SpriteBank {
     }
 
     private Bitmap load(String path) {
+        return load(path,1);
+    }
+
+    private Bitmap load(String path,int sampleSize) {
         try (InputStream in = context.getAssets().open(path)) {
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inScaled = false;
+            options.inSampleSize = Math.max(1,sampleSize);
             Bitmap bitmap = BitmapFactory.decodeStream(in, null, options);
             if (bitmap == null) Log.e(TAG, "Could not decode " + path);
             return bitmap;
@@ -76,6 +90,10 @@ final class SpriteBank {
         if (characterAtlas == null) return;
         int h = Math.max(0, Math.min(2, hero));
         int state = Math.max(0, Math.min(3, mode));
+        if(h==0){
+            drawScout(canvas,x,y,state,angleDegrees,scale,timeSeconds);
+            return;
+        }
         int[] r = HERO_RECTS[h];
         int offset = state * 4;
         Rect src = new Rect(r[offset],r[offset+1],r[offset+2],r[offset+3]);
@@ -87,6 +105,49 @@ final class SpriteBank {
         canvas.rotate(angleDegrees, x, y);
         canvas.drawBitmap(characterAtlas, src, dst, paint);
         canvas.restore();
+    }
+
+    private void drawScout(Canvas canvas,float x,float y,int mode,float angle,float scale,float timeSeconds) {
+        int dir=directionIndex(angle);
+        boolean moving=mode==1;
+        Bitmap sheet=moving?scoutWalk[dir]:scoutIdle[dir];
+        if(sheet==null)sheet=firstAvailable(moving?scoutWalk:scoutIdle);
+        if(sheet==null)return;
+        int frameCount=moving?9:14;
+        int frame=(int)((timeSeconds*(moving?12f:8f))%frameCount);
+        int cell=128;
+        Rect src=new Rect((frame%4)*cell,(frame/4)*cell,(frame%4+1)*cell,(frame/4+1)*cell);
+        float bob=moving?0f:(float)Math.sin(timeSeconds*3.8f)*.7f;
+        float w=128f*scale,h=128f*scale;
+        // The source pack's measured foot pivot is (128,166) in its 256px cell.
+        float pivotY=83f*scale;
+        RectF dst=new RectF(x-w/2f,y-pivotY+bob,x+w/2f,y-pivotY+h+bob);
+        canvas.drawBitmap(sheet,src,dst,paint);
+
+        // Add the small CC0 top-down pistol as a separate hand-held layer.
+        if(scoutGun!=null){
+            double rad=Math.toRadians(angle);
+            float localX=23f*scale,localY=-6f*scale;
+            float gx=x+(float)(localX*Math.cos(rad)-localY*Math.sin(rad));
+            float gy=y-pivotY*.34f+(float)(localX*Math.sin(rad)+localY*Math.cos(rad));
+            canvas.save();
+            canvas.rotate(angle,gx,gy);
+            canvas.drawBitmap(scoutGun,null,
+                    new RectF(gx-17f*scale,gy-6f*scale,gx+17f*scale,gy+6f*scale),paint);
+            canvas.restore();
+        }
+    }
+
+    private int directionIndex(float angle) {
+        float a=(angle%360f+360f)%360f;
+        if(a<22.5f||a>=337.5f)return 6; // East
+        if(a<67.5f)return 7;            // SouthEast
+        if(a<112.5f)return 0;           // South
+        if(a<157.5f)return 1;           // SouthWest
+        if(a<202.5f)return 2;           // West
+        if(a<247.5f)return 3;           // NorthWest
+        if(a<292.5f)return 4;           // North
+        return 5;                       // NorthEast
     }
 
     void drawZombie(Canvas canvas, float x, float y, boolean attacking, boolean boss,
