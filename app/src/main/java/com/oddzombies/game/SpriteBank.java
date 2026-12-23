@@ -42,6 +42,7 @@ final class SpriteBank {
     private final Bitmap[] scoutWalk = new Bitmap[8];
     private final Bitmap[] scoutIdle = new Bitmap[8];
     private final Bitmap scoutGun;
+    private final Bitmap scoutMachine;
     private static final String[] SCOUT_DIRS = {"down","downleft","left","upleft","up","upright","right","downright"};
 
     private static final int[][] HERO_RECTS = {
@@ -69,6 +70,7 @@ final class SpriteBank {
                     "graphics/zombie/attack_%02d.png", i));
         }
         scoutGun = load("graphics/kenney/weapon_gun.png");
+        scoutMachine = load("graphics/kenney/weapon_machine.png");
         for(int i=0;i<SCOUT_DIRS.length;i++){
             scoutWalk[i]=load("graphics/player/scout_walk_"+SCOUT_DIRS[i]+".png",2);
             scoutIdle[i]=load("graphics/player/scout_idle_"+SCOUT_DIRS[i]+".png",2);
@@ -101,13 +103,13 @@ final class SpriteBank {
         return characterAtlas != null && zombieWalk[0] != null && floorTiles[0] != null;
     }
 
-    void drawHero(Canvas canvas, float x, float y, int hero, int mode, float angleDegrees,
+    void drawHero(Canvas canvas, float x, float y, int hero, int weaponType, int mode, float angleDegrees,
                   float scale, float timeSeconds) {
         if (characterAtlas == null) return;
         int h = Math.max(0, Math.min(2, hero));
         int state = Math.max(0, Math.min(3, mode));
         if(h==0){
-            drawScout(canvas,x,y,state,angleDegrees,scale,timeSeconds);
+            drawScout(canvas,x,y,weaponType,state,angleDegrees,scale,timeSeconds);
             return;
         }
         int[] r = HERO_RECTS[h];
@@ -123,7 +125,7 @@ final class SpriteBank {
         canvas.restore();
     }
 
-    private void drawScout(Canvas canvas,float x,float y,int mode,float angle,float scale,float timeSeconds) {
+    private void drawScout(Canvas canvas,float x,float y,int weaponType,int mode,float angle,float scale,float timeSeconds) {
         int dir=directionIndex(angle);
         boolean moving=mode==1;
         Bitmap sheet=moving?scoutWalk[dir]:scoutIdle[dir];
@@ -141,15 +143,17 @@ final class SpriteBank {
         canvas.drawBitmap(sheet,src,dst,paint);
 
         // Add the small CC0 top-down pistol as a separate hand-held layer.
-        if(scoutGun!=null){
+        Bitmap gun=weaponType==0?scoutGun:scoutMachine;
+        if(gun!=null){
             double rad=Math.toRadians(angle);
             float localX=23f*scale,localY=-6f*scale;
             float gx=x+(float)(localX*Math.cos(rad)-localY*Math.sin(rad));
             float gy=y-pivotY*.34f+(float)(localX*Math.sin(rad)+localY*Math.cos(rad));
             canvas.save();
             canvas.rotate(angle,gx,gy);
-            canvas.drawBitmap(scoutGun,null,
-                    new RectF(gx-17f*scale,gy-6f*scale,gx+17f*scale,gy+6f*scale),paint);
+            float gunScale=weaponType==2?1.38f:weaponType==3?1.24f:1f;
+            canvas.drawBitmap(gun,null,
+                    new RectF(gx-17f*scale*gunScale,gy-6f*scale*gunScale,gx+17f*scale*gunScale,gy+6f*scale*gunScale),paint);
             canvas.restore();
         }
     }
