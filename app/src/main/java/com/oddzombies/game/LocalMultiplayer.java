@@ -245,6 +245,12 @@ public final class LocalMultiplayer {
         main.post(() -> listener.onRemotePlayer(remoteX, remoteY, remoteHp, false));
     }
 
+    /** Stop the current room but keep the executor reusable for a later room. */
+    public synchronized void disconnect() {
+        stopSocketOnly();
+        hostAddress = null;
+    }
+
     public synchronized void close() {
         stopSocketOnly();
         io.shutdownNow();
