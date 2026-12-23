@@ -171,7 +171,7 @@ public class ZombieGameView extends View {
         box(c,510,462,245,43,PANEL2,0xff688d77);
         text(c,"JOIN LOCAL GAME",632,490,15,TEXT,true);
         text(c,"BEST RUN  "+best+"     •     BUILD 0.2",480,523,11,0xff9cae9e,false);
-        text(c,networkStatus,480,548,10,ACID,false);
+        text(c,networkStatus,480,538,10,ACID,false);
     }
 
     private void drawHero(Canvas c,float x,float y,int hero){
@@ -446,7 +446,7 @@ public class ZombieGameView extends View {
         if(dead){
             if(action==MotionEvent.ACTION_DOWN){
                 if(y>315&&y<390&&x>320&&x<640){resetRun();startRun();}
-                else if(y>395&&y<455&&x>320&&x<640){started=false;dead=false;networkMode=false;multiplayer.close();}
+                else if(y>395&&y<455&&x>320&&x<640){started=false;dead=false;networkMode=false;multiplayer.disconnect();}
             }
             return true;
         }
@@ -480,7 +480,7 @@ public class ZombieGameView extends View {
         mx=clamp((x-112)/62f,-1,1);my=clamp((y-455)/62f,-1,1);
         float d=(float)Math.hypot(mx,my);if(d>1){mx/=d;my/=d;}
     }
-    private void resetRun(){
+    public void pauseFromSystemBack(){if(started&&!dead){paused=true;fireHeld=false;mx=my=0;invalidate();}}\n\n    private void resetRun(){
         enemies.clear();bullets.clear();particles.clear();pickups.clear();
         px=480;py=280;hp=100;ammo=18;kills=score=0;wave=1;combo=comboBest=waveKills=0;
         bossSpawned=false;dead=paused=false;saved=false;reloading=false;fireHeld=false;
