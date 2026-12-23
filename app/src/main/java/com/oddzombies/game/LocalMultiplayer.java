@@ -20,7 +20,7 @@ public final class LocalMultiplayer {
     private static final int PORT = 47621;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService io = Executors.newFixedThreadPool(2);
     private final Map<String, Peer> peers = new ConcurrentHashMap<>();
     private volatile boolean running, host;
     private volatile DatagramSocket socket;
@@ -105,7 +105,7 @@ public final class LocalMultiplayer {
     public void updateLocal(float x,float y,int hp){
         localX=x;localY=y;localHp=hp;
         if(running&&!host&&socket!=null&&hostAddress!=null){
-            io.execute(()->{try{send(socket,"POS|"+x+"|"+y+"|"+hp,hostAddress,PORT);}catch(Exception ignored){}});
+            try{send(socket,"POS|"+x+"|"+y+"|"+hp,hostAddress,PORT);}catch(Exception ignored){}
         }
     }
     private void parsePosition(String msg){
