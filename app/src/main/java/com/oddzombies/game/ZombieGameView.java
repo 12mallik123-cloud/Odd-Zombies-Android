@@ -145,10 +145,6 @@ public class ZombieGameView extends View {
         }
         box(c,346,397,268,52,0xff304832,ACID);
         text(c,"START SURVIVAL",480,430,21,TEXT,true);
-        box(c,205,462,245,43,PANEL2,0xff688d77);
-        text(c,"HOST LOCAL GAME",327,490,15,TEXT,true);
-        box(c,510,462,245,43,PANEL2,0xff688d77);
-        text(c,"JOIN LOCAL GAME",632,490,15,TEXT,true);
         text(c,"ONE MORE SHIFT. ONE MORE WAVE.",480,493,13,0xff9cae9e,true);
         text(c,"OFFLINE SURVIVAL • TOUCH TO MOVE AND FIGHT",480,520,10,ACID,false);
     }
