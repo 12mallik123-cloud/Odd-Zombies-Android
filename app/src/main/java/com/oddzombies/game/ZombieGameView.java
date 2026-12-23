@@ -358,7 +358,7 @@ public class ZombieGameView extends View {
             e.phase+=dt*4;
             if(d<e.r+32&&now-lastDamage>620){
                 int damage=e.type==4?20:e.type==2?16:e.type==3?9:e.type==1?7:6;
-                if(selectedHero==1)damage=Math.max(1,Math.round(damage*(now<shieldUntil?.28f:.75f)));
+                if(selectedHero==1)damage=Math.max(1,Math.round(damage*(now < shieldUntil ? 0.28f : 0.75f)));
                 hp=Math.max(0,hp-damage);lastDamage=now;damageFlash=now+160;
                 e.attackUntil=now+690;
                 burst(px,py,8,0xffff6858);sound(6);
@@ -373,7 +373,7 @@ public class ZombieGameView extends View {
             shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;shot.life-=dt;
             if(dist(px,py,shot.x,shot.y)<20){
                 long now=SystemClock.uptimeMillis();
-                float received=shot.damage*(selectedHero==1?(now<shieldUntil?.28f:.75f):1f);
+                float received=shot.damage*(selectedHero==1?(now < shieldUntil ? 0.28f : 0.75f):1f);
                 hp=Math.max(0,hp-received);damageFlash=now+150;
                 burst(px,py,7,0xff9ce867);sound(6);
                 it.remove();
