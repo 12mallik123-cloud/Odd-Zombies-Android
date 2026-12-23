@@ -73,6 +73,7 @@ public class ZombieGameView extends View {
     private static final class Enemy {
         float x,y,r,speed,hp,maxHp,phase;
         long attackUntil,lastAttack,lungeUntil;
+        boolean bossBurstPending;
         int type;
         Enemy(float x,float y,int type,int wave){
             this.x=x;this.y=y;this.type=type;phase=(float)Math.random()*6.28f;
@@ -88,8 +89,10 @@ public class ZombieGameView extends View {
         }
     }
     private static final class EnemyProjectile {
-        float x,y,vx,vy,life=2.2f;
-        EnemyProjectile(float x,float y,float vx,float vy){this.x=x;this.y=y;this.vx=vx;this.vy=vy;}
+        float x,y,vx,vy,life=2.2f,damage;
+        EnemyProjectile(float x,float y,float vx,float vy,float damage){
+            this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.damage=damage;
+        }
     }
     private static final class Particle {
         float x,y,vx,vy,life,max,size;
@@ -319,14 +322,34 @@ public class ZombieGameView extends View {
                 else if(d<=225){dirX=0;dirY=0;}
                 if(d<410&&now-e.lastAttack>2300){
                     enemyShots.add(new EnemyProjectile(e.x+dirX*12,e.y+dirY*12,
-                            dx/d*275,dy/d*275));
+                            dx/d*275,dy/d*275,9f));
                     e.lastAttack=now;e.attackUntil=now+430;
                     burst(e.x+dirX*12,e.y+dirY*12,5,0xff9ce867);
                 }
             }else if(e.type==1&&d<142&&now>e.lungeUntil){
                 e.lungeUntil=now+340;e.attackUntil=now+490;
             }
-            float moveFactor=(e.type==1&&now<e.lungeUntil)?2.15f:1f;
+            int bossPhase=e.hp/e.maxHp<.28f?2:e.hp/e.maxHp<.62f?1:0;
+            if(e.type==4){
+                long bossCooldown= bossPhase==2?2050:bossPhase==1?2550:3150;
+                if(!e.bossBurstPending&&now-e.lastAttack>bossCooldown){
+                    e.bossBurstPending=true;e.attackUntil=now+850;
+                }
+                if(e.bossBurstPending&&now>=e.attackUntil){
+                    int shots=6+bossPhase*2;
+                    float velocity=240f+bossPhase*40f;
+                    for(int i=0;i<shots;i++){
+                        double a=(Math.PI*2*i/shots)+(now*.00025);
+                        enemyShots.add(new EnemyProjectile(e.x,e.y,
+                                (float)Math.cos(a)*velocity,(float)Math.sin(a)*velocity,
+                                10f+bossPhase*2f));
+                    }
+                    e.bossBurstPending=false;e.lastAttack=now;e.attackUntil=now+320;
+                    burst(e.x,e.y,22,0xffffbd69);
+                }
+            }
+            float moveFactor=(e.type==1&&now<e.lungeUntil)?2.15f:
+                    (e.type==4?(bossPhase==2?1.65f:bossPhase==1?1.3f:1f):1f);
             float stepX=dirX*e.speed*moveFactor*dt,stepY=dirY*e.speed*moveFactor*dt;
             float nextX=e.x+stepX,nextY=e.y+stepY;
             if(!worldBlocked(nextX,nextY,e.r*.55f)){e.x=nextX;e.y=nextY;}
@@ -348,7 +371,7 @@ public class ZombieGameView extends View {
             EnemyProjectile shot=it.next();
             shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;shot.life-=dt;
             if(dist(px,py,shot.x,shot.y)<20){
-                hp=Math.max(0,hp-9);damageFlash=SystemClock.uptimeMillis()+150;
+                hp=Math.max(0,hp-shot.damage);damageFlash=SystemClock.uptimeMillis()+150;
                 burst(px,py,7,0xff9ce867);sound(6);
                 it.remove();
                 if(hp<=0)finishRun();
@@ -429,9 +452,15 @@ public class ZombieGameView extends View {
             box(c,e.x-width/2,top,width*Math.max(0,e.hp/e.maxHp),5,
                     e.type==2?0xffff8b55:ACID,e.type==2?0xffff8b55:ACID);
         }
+        if(e.type==4&&e.bossBurstPending){
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0x99ffc16c);
+            float pulse=56+(float)Math.sin(now*.012f)*7;
+            c.drawCircle(e.x,e.y,pulse,p);p.setStyle(Paint.Style.FILL);
+        }
         if(e.type!=0){
-            String enemyName=e.type==4?"WARDEN":e.type==3?"SPITTER":e.type==2?"BRUTE":"RUNNER";
-            text(c,enemyName,e.x,e.y-(e.type==4?78:58),9,
+            String enemyName=e.type==4?"WARDEN • P"+(e.hp/e.maxHp<.28f?3:e.hp/e.maxHp<.62f?2:1):
+                    e.type==3?"SPITTER":e.type==2?"BRUTE":"RUNNER";
+            text(c,enemyName,e.x,e.y-(e.type==4?90:58),9,
                     e.type==3?0xffa9ed72:e.type==2?0xffffa37d:0xffd2e7a0,true);
         }
     }
