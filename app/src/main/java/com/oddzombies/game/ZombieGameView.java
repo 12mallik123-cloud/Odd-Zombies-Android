@@ -46,6 +46,7 @@ public class ZombieGameView extends View {
     private String toast="";
     private int joyId=-1,fireId=-1;
     private boolean saved;
+    private boolean started,dead,paused,fireHeld,reloading;
     private float worldTime;
     private float viewScale=1f,viewOffsetX,viewOffsetY;
     private int waveKills;
