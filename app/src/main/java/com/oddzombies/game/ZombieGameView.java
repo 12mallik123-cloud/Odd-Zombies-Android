@@ -490,11 +490,29 @@ public class ZombieGameView extends View {
         box(c,775,25,126,11,0xff35433c,0xff35433c);
         box(c,775,25,126*hp/100f,11,hp>35?ACID:0xffff715e,hp>35?ACID:0xffff715e);
         box(c,908,14,26,26,PANEL2,0xff81968a);text(c,paused?"▶":"Ⅱ",921,33,13,TEXT,true);
+        drawMiniMap(c);
         if(combo>=3)text(c,"STREAK  x"+combo,480,76,16,GOLD,true);
         if(bossSpawned)text(c,"ELITE MUTANT • DEFEAT IT TO CLEAR THE SHIFT",480,98,12,0xffffa66f,true);
         if(toast.length()>0&&SystemClock.uptimeMillis()<toastUntil){
             box(c,355,112,250,34,0xee1d3029,ACID);text(c,toast,480,135,13,TEXT,true);
         }
+    }
+
+    private void drawMiniMap(Canvas c){
+        box(c,835,64,110,78,0xdd101b20,0xff4b6255);
+        p.setColor(0xff283b39);c.drawRect(843,72,937,134,p);
+        p.setColor(0xff53695b);p.setStrokeWidth(1.5f);
+        c.drawLine(890,72,890,134,p);c.drawLine(843,103,937,103,p);
+        p.setStyle(Paint.Style.STROKE);p.setColor(0xff627a68);
+        c.drawRect(843,72,937,134,p);p.setStyle(Paint.Style.FILL);
+        for(Enemy e:enemies){
+            float ex=846+e.x/WORLD_W*88f,ey=75+e.y/WORLD_H*56f;
+            circle(c,ex,ey,e.type==4?3.8f:2.1f,e.type==4?GOLD:e.type==3?0xffa9ed72:0xffde8a72);
+        }
+        float playerX=846+px/WORLD_W*88f,playerY=75+py/WORLD_H*56f;
+        circle(c,playerX,playerY,4.2f,ACID);
+        p.setColor(0x99c7e36b);p.setStrokeWidth(1.5f);
+        c.drawCircle(playerX,playerY,7,p);
     }
 
     private void drawPause(Canvas c){
