@@ -33,6 +33,7 @@ public class ZombieGameView extends View {
     private final ToneGenerator tones;
     private final LocalMultiplayer multiplayer;
     private final SharedPreferences prefs;
+    private final SpriteBank sprites;
 
     private static final String[] HERO={"SCOUT","TANK","MEDIC"};
     private static final String[] HERO_DESC={"QUICK HANDS","HEAVY HITTER","FIELD SUPPORT"};
@@ -59,6 +60,7 @@ public class ZombieGameView extends View {
 
     private static final class Enemy {
         float x,y,r,speed,hp,maxHp,phase;
+        long attackUntil;
         int type;
         Enemy(float x,float y,int type,int wave){
             this.x=x;this.y=y;this.type=type;phase=(float)Math.random()*6.28f;
@@ -89,6 +91,7 @@ public class ZombieGameView extends View {
         setLayerType(View.LAYER_TYPE_SOFTWARE,null);
         setFocusable(true);
         prefs=c.getSharedPreferences("odd_zombies",Context.MODE_PRIVATE);
+        sprites=new SpriteBank(c);
         best=prefs.getInt("best_score",0);
         ToneGenerator tg=null;
         try{tg=new ToneGenerator(AudioManager.STREAM_MUSIC,45);}catch(Exception ignored){}
@@ -128,24 +131,12 @@ public class ZombieGameView extends View {
 
     private void drawBackdrop(Canvas c){
         c.drawColor(BG);
-        p.setStyle(Paint.Style.FILL);
-        for(int i=0;i<26;i++){
-            float x=(i*173+31)%W;
-            float y=(i*97+19)%H;
-            p.setColor(i%3==0?0x332b493a:0x222c3d40);
-            c.drawCircle(x,y,1.4f+(i%3),p);
-        }
-        p.setColor(0xff142329);p.setStrokeWidth(1);
-        for(int x=0;x<W;x+=48)c.drawLine(x,0,x,H,p);
-        for(int y=0;y<H;y+=48)c.drawLine(0,y,W,y,p);
+        if(sprites!=null)sprites.drawMap(c,worldTime);
         p.setColor(0xff253a36);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.5f);
         c.drawRoundRect(12,58,948,526,18,18,p);p.setStyle(Paint.Style.FILL);
-        // Subtle warning lights establish the game's toxic-night visual language.
-        for(int i=0;i<5;i++){
-            float pulse=.5f+.5f*(float)Math.sin(worldTime*2+i);
-            p.setColor((int)(pulse*35)<<24|0xffc7e36b);
-            c.drawCircle(34+i*220,72,3,p);
-        }
+        // Faint night haze adds depth without masking floor or actors.
+        p.setColor(0x0e8fb49b);
+        c.drawRect(0,52,W,H,p);
     }
 
     private void drawMenu(Canvas c){
@@ -178,11 +169,20 @@ public class ZombieGameView extends View {
     }
 
     private void drawHero(Canvas c,float x,float y,int hero){
-        int color=HERO_COLOR[hero];
-        circle(c,x,y,18,color);
-        circle(c,x-6,y-3,3,0xff172126);circle(c,x+6,y-3,3,0xff172126);
-        if(hero==1){box(c,x-24,y-17,48,7,0xff9c6557,0xff9c6557);}
-        if(hero==2){circle(c,x,y+22,5,0xffd9f0df);}
+        if(sprites!=null)sprites.drawHero(c,x,y,hero,0,0f,.72f,worldTime);
+    }
+
+    private float aimAngle(){
+        Enemy target=null;float nearest=Float.MAX_VALUE;
+        for(Enemy e:enemies){float d=dist(px,py,e.x,e.y);if(d<nearest){nearest=d;target=e;}}
+        if(target!=null)return (float)Math.toDegrees(Math.atan2(target.y-py,target.x-px));
+        if(Math.abs(mx)+Math.abs(my)>.05f)return (float)Math.toDegrees(Math.atan2(my,mx));
+        return 0f;
+    }
+
+    private void drawPlayerSprite(Canvas c){
+        int mode=reloading?3:(fireHeld?2:((Math.abs(mx)+Math.abs(my)>.08f)?1:0));
+        if(sprites!=null)sprites.drawHero(c,px,py,selectedHero,mode,aimAngle(),1.08f,worldTime);
     }
 
     private void startRun(){
@@ -286,9 +286,10 @@ public class ZombieGameView extends View {
         for(Enemy e:enemies){
             float dx=px-e.x,dy=py-e.y,d=Math.max(1,(float)Math.hypot(dx,dy));
             e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt;e.phase+=dt*4;
-            if(d<e.r+17&&now-lastDamage>620){
+            if(d<e.r+32&&now-lastDamage>620){
                 int damage=e.type==2?20:e.type==1?10:6;
                 hp=Math.max(0,hp-damage);lastDamage=now;damageFlash=now+160;
+                e.attackUntil=now+690;
                 burst(px,py,8,0xffff6858);sound(6);
                 if(hp<=0)finishRun();
             }
@@ -330,23 +331,25 @@ public class ZombieGameView extends View {
         }
         for(Bullet b:bullets){circle(c,b.x,b.y,5,GOLD);circle(c,b.x,b.y,2,Color.WHITE);}
         for(Enemy e:enemies)drawEnemy(c,e);
-        drawHero(c,px,py,selectedHero);
+        drawPlayerSprite(c);
         if(remoteVisible){circle(c,remoteX,remoteY,21,0xff78bce0);text(c,"ALLY",remoteX,remoteY-28,10,0xffb5e2fa,true);}
         drawControls(c);
         if(SystemClock.uptimeMillis()<damageFlash){p.setColor(0x44ff382f);c.drawRect(0,0,W,H,p);}
     }
 
     private void drawEnemy(Canvas c,Enemy e){
-        int body=e.type==2?0xff754d49:e.type==1?0xff77864c:0xff4f7958;
-        float bob=(float)Math.sin(e.phase)*2;
-        circle(c,e.x,e.y+bob,e.r,body);
-        circle(c,e.x-e.r*.32f,e.y-4,3.5f,0xffd9ed83);circle(c,e.x+e.r*.32f,e.y-4,3.5f,0xffd9ed83);
-        p.setColor(0xff18251f);p.setStrokeWidth(3);c.drawLine(e.x-5,e.y+8,e.x+5,e.y+8,p);
+        long now=SystemClock.uptimeMillis();
+        float angle=(float)Math.toDegrees(Math.atan2(py-e.y,px-e.x));
+        boolean attacking=now<e.attackUntil;
+        if(sprites!=null)sprites.drawZombie(c,e.x,e.y,attacking,e.type==2,angle,now);
         if(e.type!=0){
-            box(c,e.x-e.r,e.y-e.r-12,e.r*2,5,0xff27332e,0xff27332e);
-            box(c,e.x-e.r,e.y-e.r-12,e.r*2*Math.max(0,e.hp/e.maxHp),5,e.type==2?0xffff8b55:ACID,e.type==2?0xffff8b55:ACID);
+            float width=e.type==2?88:52;
+            float top=e.y-(e.type==2?68:48);
+            box(c,e.x-width/2,top,width,5,0xff27332e,0xff27332e);
+            box(c,e.x-width/2,top,width*Math.max(0,e.hp/e.maxHp),5,
+                    e.type==2?0xffff8b55:ACID,e.type==2?0xffff8b55:ACID);
         }
-        if(e.type==2)text(c,"ELITE",e.x,e.y-e.r-18,10,0xffffc17a,true);
+        if(e.type==2)text(c,"WARDEN",e.x,e.y-78,11,0xffffc17a,true);
     }
 
     private void drawControls(Canvas c){
