@@ -161,6 +161,7 @@ public class ZombieGameView extends View {
         text(c,"ODD ZOMBIES",480,178,55,TEXT,true);
         text(c,"THE LAST SHIFT",480,207,16,ACID,true);
         text(c,"SURVIVE THE NIGHT. KEEP YOURSELF HUMAN.",480,232,12,0xff9baea4,false);
+        text(c,"LEFT: MOVE  •  RIGHT: AIM  •  HOLD FIRE  •  TAP AMMO TO SWAP",480,250,9,0xff91a69a,false);
         text(c,"CHOOSE YOUR SURVIVOR",480,270,15,0xffc6d1c1,true);
         for(int i=0;i<3;i++){
             float x=183+i*205;
