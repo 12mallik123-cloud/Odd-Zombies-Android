@@ -45,6 +45,8 @@ jobs:
             adb shell am start -n com.oddzombies.game/.MainActivity
             sleep 5
             adb shell input tap 960 850
+            adb shell input tap 1070 76
+            adb shell input swipe 1400 550 1600 440 500
             adb shell input swipe 224 910 350 910 900
             adb shell input swipe 1690 942 1690 942 1200
             sleep 3
