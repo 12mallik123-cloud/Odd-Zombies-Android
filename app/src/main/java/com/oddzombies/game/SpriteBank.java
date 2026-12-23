@@ -5,6 +5,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.SystemClock;
@@ -21,6 +23,14 @@ final class SpriteBank {
     private final Paint mapPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint detailPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint zombiePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private static final android.graphics.ColorFilter[] ZOMBIE_TINTS = {
+        null,
+        new PorterDuffColorFilter(0xffc9ef93,PorterDuff.Mode.MULTIPLY),
+        new PorterDuffColorFilter(0xffb77a61,PorterDuff.Mode.MULTIPLY),
+        new PorterDuffColorFilter(0xff9fe767,PorterDuff.Mode.MULTIPLY),
+        new PorterDuffColorFilter(0xffffc37b,PorterDuff.Mode.MULTIPLY)
+    };
     private final Bitmap characterAtlas;
     private final Bitmap[] zombieWalk = new Bitmap[17];
     private final Bitmap[] zombieAttack = new Bitmap[9];
@@ -153,22 +163,24 @@ final class SpriteBank {
         return 5;                       // NorthEast
     }
 
-    void drawZombie(Canvas canvas, float x, float y, boolean attacking, boolean boss,
+    void drawZombie(Canvas canvas, float x, float y, boolean attacking, int type,
                     float angleDegrees, long now) {
         Bitmap[] frames = attacking ? zombieAttack : zombieWalk;
-        if (frames.length == 0) return;
-        int fps = attacking ? 13 : 10;
+        int t=Math.max(0,Math.min(4,type));
+        int fps = attacking ? 13 : (t==1?14:10);
         int index = (int)((now / (1000 / fps)) % frames.length);
         Bitmap frame = frames[index];
         if (frame == null) frame = firstAvailable(frames);
         if (frame == null) return;
-        float w = boss ? 112f : 78f;
-        float h = boss ? 121f : 84f;
+        float w = t==4?112f:t==2?94f:t==3?82f:t==1?68f:78f;
+        float h = t==4?121f:t==2?102f:t==3?89f:t==1?74f:84f;
         RectF dst = new RectF(x-w/2f, y-h/2f, x+w/2f, y+h/2f);
+        zombiePaint.setColorFilter(ZOMBIE_TINTS[t]);
         canvas.save();
         canvas.rotate(angleDegrees, x, y);
-        canvas.drawBitmap(frame, null, dst, paint);
+        canvas.drawBitmap(frame, null, dst, zombiePaint);
         canvas.restore();
+        zombiePaint.setColorFilter(null);
     }
 
     private Bitmap firstAvailable(Bitmap[] frames) {
