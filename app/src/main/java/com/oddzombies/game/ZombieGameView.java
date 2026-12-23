@@ -50,6 +50,7 @@ public class ZombieGameView extends View {
     private int joyId=-1,fireId=-1;
     private boolean saved;
     private boolean started,dead,paused,fireHeld,reloading;
+    private boolean victory;
     private int aimId=-1;
     private boolean manualAim;
     private float aimX=1f,aimY=0f;
@@ -212,9 +213,13 @@ public class ZombieGameView extends View {
             showToast("ELITE MUTANT INBOUND");
         }
         if(bossSpawned&&enemies.isEmpty()){
-            wave++;waveKills=0;bossSpawned=false;hp=Math.min(100,hp+18);ammo=18;
-            showToast("WAVE "+wave+" • SUPPLY RESTORED");
-            sound(4);
+            if(wave>=5){
+                finishVictory();
+            }else{
+                wave++;waveKills=0;bossSpawned=false;hp=Math.min(100,hp+18);ammo=18;
+                showToast("SHIFT "+wave+" • SUPPLY RESTORED");
+                sound(4);
+            }
         }
         updateBullets(dt);
         updateEnemies(dt,now);
@@ -444,18 +449,29 @@ public class ZombieGameView extends View {
         box(c,350,374,260,48,PANEL2,0xff718a7c);text(c,"RESTART RUN",480,405,16,TEXT,true);
     }
 
-    private void finishRun(){
-        dead=true;fireHeld=false;mx=my=0;
+    private void saveRunRecord(){
         if(!saved){
             if(score>best){best=score;prefs.edit().putInt("best_score",best).apply();}
             saved=true;
         }
+    }
+
+    private void finishRun(){
+        dead=true;victory=false;fireHeld=false;mx=my=0;aimId=-1;
+        saveRunRecord();
         sound(7);
+    }
+
+    private void finishVictory(){
+        dead=true;victory=true;fireHeld=false;mx=my=0;aimId=-1;
+        saveRunRecord();
+        showToast("GREYLINE CONTAINMENT RESTORED");
+        sound(5);
     }
     private void drawGameOver(Canvas c){
         p.setColor(0xd9080d12);c.drawRect(0,0,W,H,p);
-        text(c,"SHIFT OVER",480,190,44,0xffffbd69,true);
-        text(c,"YOU HELD THE LINE.",480,220,15,0xffb8c8b6,true);
+        text(c,victory?"CONTAINMENT SECURED":"SHIFT OVER",480,190,victory?34:44,victory?ACID:0xffffbd69,true);
+        text(c,victory?"FIVE SHIFTS SURVIVED. GREYLINE IS SAFE.":"YOU HELD THE LINE.",480,220,15,0xffb8c8b6,true);
         text(c,"KILLS  "+kills+"     SCORE  "+score+"     BEST  "+best,480,264,20,TEXT,true);
         text(c,"BEST STREAK  x"+comboBest,480,290,13,ACID,false);
         box(c,350,324,260,62,0xff304936,ACID);text(c,"PLAY AGAIN",480,363,21,TEXT,true);
@@ -585,7 +601,7 @@ public class ZombieGameView extends View {
     private void resetRun(){
         enemies.clear();bullets.clear();enemyShots.clear();particles.clear();pickups.clear();
         px=WORLD_W/2f;py=WORLD_H/2f;cameraX=px-W/2f;cameraY=py-H/2f;hp=100;ammo=18;kills=score=0;wave=1;combo=comboBest=waveKills=0;
-        bossSpawned=false;dead=paused=false;saved=false;reloading=false;fireHeld=false;
+        bossSpawned=false;dead=paused=false;victory=false;saved=false;reloading=false;fireHeld=false;
         joyId=fireId=aimId=-1;mx=my=0;manualAim=false;aimX=1f;aimY=0f;
     }
     @Override protected void onDetachedFromWindow(){
