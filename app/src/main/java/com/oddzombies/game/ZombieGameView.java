@@ -496,6 +496,7 @@ public class ZombieGameView extends View {
         text(c,"TAKE A BREATH. THE NIGHT IS WAITING.",480,258,15,0xffa8b9a7,false);
         box(c,350,300,260,60,0xff304936,ACID);text(c,"RESUME",480,338,21,TEXT,true);
         box(c,350,374,260,48,PANEL2,0xff718a7c);text(c,"RESTART RUN",480,405,16,TEXT,true);
+        box(c,350,436,260,44,PANEL2,0xff718a7c);text(c,"MAIN MENU",480,465,15,TEXT,true);
     }
 
     private void saveRunRecord(){
@@ -590,6 +591,7 @@ public class ZombieGameView extends View {
             if(action==MotionEvent.ACTION_DOWN){
                 if(y>285&&y<365&&x>320&&x<640){paused=false;lastFrame=SystemClock.uptimeMillis();}
                 else if(y>370&&y<435&&x>320&&x<640){resetRun();startRun();}
+                else if(y>435&&y<490&&x>320&&x<640){started=false;paused=false;resetRun();}
             }
             return true;
         }
