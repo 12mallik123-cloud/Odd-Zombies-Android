@@ -171,7 +171,7 @@ final class SpriteBank {
     }
 
     void drawZombie(Canvas canvas, float x, float y, boolean attacking, int type,
-                    float angleDegrees, long now) {
+                    float angleDegrees, long now,float opacity) {
         Bitmap[] frames = attacking ? zombieAttack : zombieWalk;
         int t=Math.max(0,Math.min(4,type));
         int fps = attacking ? 13 : (t==1?14:10);
@@ -179,15 +179,18 @@ final class SpriteBank {
         Bitmap frame = frames[index];
         if (frame == null) frame = firstAvailable(frames);
         if (frame == null) return;
-        float w = t==4?112f:t==2?94f:t==3?82f:t==1?68f:78f;
-        float h = t==4?121f:t==2?102f:t==3?89f:t==1?74f:84f;
+        float shrink=.55f+.45f*Math.max(0f,Math.min(1f,opacity));
+        float w = (t==4?112f:t==2?94f:t==3?82f:t==1?68f:78f)*shrink;
+        float h = (t==4?121f:t==2?102f:t==3?89f:t==1?74f:84f)*shrink;
         RectF dst = new RectF(x-w/2f, y-h/2f, x+w/2f, y+h/2f);
         zombiePaint.setColorFilter(ZOMBIE_TINTS[t]);
+        zombiePaint.setAlpha((int)(255*Math.max(0f,Math.min(1f,opacity))));
         canvas.save();
         canvas.rotate(angleDegrees, x, y);
         canvas.drawBitmap(frame, null, dst, zombiePaint);
         canvas.restore();
         zombiePaint.setColorFilter(null);
+        zombiePaint.setAlpha(255);
     }
 
     private Bitmap firstAvailable(Bitmap[] frames) {
