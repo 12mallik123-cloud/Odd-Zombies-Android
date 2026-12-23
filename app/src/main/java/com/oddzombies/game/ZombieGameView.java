@@ -180,7 +180,10 @@ public class ZombieGameView extends View {
         lastFrame=now;
         float speed=selectedHero==0?255:selectedHero==1?178:218;
         if(now<dashUntil)speed*=2.35f;
-        px=clamp(px+mx*speed*dt,30,930);py=clamp(py+my*speed*dt,80,505);
+        float nextX=clamp(px+mx*speed*dt,30,930);
+        float nextY=clamp(py+my*speed*dt,96,488);
+        if(!worldBlocked(nextX,py,15f))px=nextX;
+        if(!worldBlocked(px,nextY,15f))py=nextY;
         if(selectedHero==2&&now-lastMedic>7000&&hp<100){hp=Math.min(100,hp+2);lastMedic=now;showToast("MEDIC PASSIVE +2");}
         if(fireHeld&&!reloading&&now-lastShot>(selectedHero==0?175:selectedHero==1?285:235)){
             if(ammo>0){shoot();ammo--;lastShot=now;}
@@ -266,7 +269,12 @@ public class ZombieGameView extends View {
     private void updateEnemies(float dt,long now){
         for(Enemy e:enemies){
             float dx=px-e.x,dy=py-e.y,d=Math.max(1,(float)Math.hypot(dx,dy));
-            e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt;e.phase+=dt*4;
+            float stepX=dx/d*e.speed*dt,stepY=dy/d*e.speed*dt;
+            float nextX=e.x+stepX,nextY=e.y+stepY;
+            if(!worldBlocked(nextX,nextY,e.r*.55f)){e.x=nextX;e.y=nextY;}
+            else if(!worldBlocked(nextX,e.y,e.r*.55f)){e.x=nextX;}
+            else if(!worldBlocked(e.x,nextY,e.r*.55f)){e.y=nextY;}
+            e.phase+=dt*4;
             if(d<e.r+32&&now-lastDamage>620){
                 int damage=e.type==2?20:e.type==1?10:6;
                 hp=Math.max(0,hp-damage);lastDamage=now;damageFlash=now+160;
@@ -406,6 +414,23 @@ public class ZombieGameView extends View {
         p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTextSize(size);p.setTextAlign(Paint.Align.CENTER);
         p.setTypeface(Typeface.create("sans-serif-condensed",bold?Typeface.BOLD:Typeface.NORMAL));c.drawText(s,x,y,p);
     }
+    private boolean worldBlocked(float x,float y,float radius){
+        // Collision boxes match the visible cargo stacks and industrial drums in SpriteBank.
+        if(inside(x,y,96-radius,166-radius,172+radius,230+radius))return true;
+        if(inside(x,y,151-radius,188-radius,212+radius,246+radius))return true;
+        if(inside(x,y,735-radius,138-radius,814+radius,211+radius))return true;
+        if(inside(x,y,795-radius,184-radius,856+radius,246+radius))return true;
+        if(inside(x,y,245-radius,423-radius,333+radius,480+radius))return true;
+        if(inside(x,y,629-radius,409-radius,708+radius,475+radius))return true;
+        if(dist(x,y,332,170)<19+radius||dist(x,y,365,178)<19+radius||
+           dist(x,y,690,352)<19+radius||dist(x,y,724,362)<19+radius)return true;
+        return false;
+    }
+
+    private boolean inside(float x,float y,float left,float top,float right,float bottom){
+        return x>=left&&x<=right&&y>=top&&y<=bottom;
+    }
+
     private float clamp(float v,float a,float b){return Math.max(a,Math.min(b,v));}
     private float dist(float x1,float y1,float x2,float y2){return (float)Math.hypot(x1-x2,y1-y2);}
 
