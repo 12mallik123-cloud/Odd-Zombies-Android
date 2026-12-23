@@ -75,10 +75,13 @@ def main() -> None:
     pistol = read("graphics/kenney/weapon_gun.png")
     if png_dimensions(pistol, "Kenney pistol") == (0, 0):
         fail("Kenney pistol sprite has invalid dimensions")
+    machine = read("graphics/kenney/weapon_machine.png")
+    if png_dimensions(machine, "Kenney machine gun") == (0, 0):
+        fail("Kenney machine-gun sprite has invalid dimensions")
 
     total = sum(info.file_size for info in archive.infolist()
                 if info.filename.startswith("assets/graphics/"))
-    expected_count = 4 + 17 + 9 + 17 + 16 + 1
+    expected_count = 4 + 17 + 9 + 17 + 16 + 2
     present_count = sum(1 for name in names if name.startswith("assets/graphics/"))
     if present_count != expected_count:
         fail(f"expected {expected_count} shipped graphics assets, found {present_count}")
