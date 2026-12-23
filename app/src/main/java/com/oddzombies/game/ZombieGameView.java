@@ -1,31 +1,251 @@
 package com.oddzombies.game;
+
 import android.content.Context;
-import android.graphics.*;
-import android.view.*;
-import java.util.*;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.view.MotionEvent;
+import android.view.View;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.Random;
+
 public class ZombieGameView extends View {
- private final Paint p=new Paint(3); private final Random rng=new Random();
- private final ArrayList<float[]> zombies=new ArrayList<>(); private float px=480,py=270,joyX,joyY; private boolean fire; private long last=System.currentTimeMillis(); private int wave=1,kills=0,hp=100; private boolean started=false,dead=false;
- public ZombieGameView(Context c){super(c); setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
- private void color(Canvas c,int col){p.setColor(col);p.setStyle(Paint.Style.FILL);}
- protected void onDraw(Canvas raw){super.onDraw(raw); float sx=getWidth()/960f,sy=getHeight()/540f; raw.save();raw.scale(sx,sy); Canvas c=raw;
- c.drawColor(Color.rgb(7,13,19));
- p.setColor(Color.rgb(20,35,37));p.setStrokeWidth(1);for(int x=0;x<960;x+=48)c.drawLine(x,0,x,540,p);for(int y=0;y<540;y+=48)c.drawLine(0,y,960,y,p);
- if(!started){center(c,"ODD ZOMBIES",150,48,0xffd9e6c0);center(c,"NIGHT SHIFT  /  SURVIVE THE ODD",205,19,0xff91b75d);button(c,350,275,260,70,"START SURVIVAL");center(c,"OFFLINE MODE  •  MOBILE SURVIVAL",410,15,0xffaab5a7);raw.restore();return;}
- if(!dead)update();
- for(float[] z:zombies){color(c,0xff4d6a50);c.drawCircle(z[0],z[1],z[2],p);color(c,0xffbce36f);c.drawCircle(z[0]-7,z[1]-4,3,p);c.drawCircle(z[0]+7,z[1]-4,3,p);color(c,0xff18251d);c.drawRect(z[0]-8,z[1]+6,z[0]+8,z[1]+10,p);}
- color(c,0xffe6b66c);c.drawCircle(px,py,17,p);color(c,0xff101820);c.drawCircle(px-6,py-3,3,p);c.drawCircle(px+6,py-3,3,p);
- center(c,"NIGHT "+wave+"     KILLS "+kills+"     HP "+hp,35,20,0xffe9e5d5);
- button(c,32,430,150,78,"MOVE");button(c,770,420,155,90,"FIRE");
- if(dead){color(c,0xbb05080d);c.drawRect(0,0,960,540,p);center(c,"YOU WERE OVERRUN",230,42,0xffe6b66c);button(c,350,285,260,65,"RESTART");}
- raw.restore(); postInvalidateDelayed(16);
- }
- private void update(){long now=System.currentTimeMillis();float dt=Math.min(.04f,(now-last)/1000f);last=now;
- px=Math.max(20,Math.min(940,px+joyX*220*dt));py=Math.max(70,Math.min(510,py+joyY*220*dt));
- if(rng.nextFloat()<dt*(.45f+wave*.12f)&&zombies.size()<55)zombies.add(new float[]{rng.nextBoolean()?(rng.nextBoolean()?0:960):rng.nextInt(960),rng.nextBoolean()?65:530,15+rng.nextInt(8),18+wave*2});
- for(Iterator<float[]> it=zombies.iterator();it.hasNext();){float[] z=it.next();float dx=px-z[0],dy=py-z[1],d=(float)Math.hypot(dx,dy);if(d>1){z[0]+=dx/d*(34+wave*2)*dt;z[1]+=dy/d*(34+wave*2)*dt;}if(d<27){hp-=1;if(hp<=0)dead=true;}if(fire&&d<240){it.remove();kills++;if(kills%12==0)wave++;break;}}
- }
- private void center(Canvas c,String s,float y,float size,int col){p.setColor(col);p.setTextSize(size);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextAlign(Paint.Align.CENTER);c.drawText(s,480,y,p);}
- private void button(Canvas c,float x,float y,float w,float h,String s){p.setColor(0xff263a36);c.drawRoundRect(x,y,x+w,y+h,16,16,p);p.setColor(0xffbce36f);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawRoundRect(x,y,x+w,y+h,16,16,p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(22);p.setTypeface(Typeface.DEFAULT_BOLD);c.drawText(s,x+w/2,y+h/2+8,p);}
- public boolean onTouchEvent(android.view.MotionEvent e){float x=e.getX()*960/getWidth(),y=e.getY()*540/getHeight();int a=e.getActionMasked();if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_MOVE){if(!started){started=true;return true;}if(dead){if(x>300&&x<660&&y>250&&y<390){zombies.clear();wave=1;kills=0;hp=100;dead=false;}return true;}if(x<250&&y>380){joyX=(x-120)/120;joyY=(y-465)/85;float d=(float)Math.hypot(joyX,joyY);if(d>1){joyX/=d;joyY/=d;}}else if(x>700){fire=true;}return true;}if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL){joyX=joyY=0;fire=false;return true;}return true;}
+    private static final int W = 960, H = 540;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Random random = new Random();
+    private final ArrayList<Enemy> enemies = new ArrayList<>();
+    private final ArrayList<Bullet> bullets = new ArrayList<>();
+
+    private static final String[] HEROES = {"SCOUT", "BRUISER", "MEDIC"};
+    private static final int[] HERO_COLORS = {0xffe9b96e, 0xffcf8064, 0xff83c5b5};
+    private int hero = 0;
+    private float playerX = 480, playerY = 280;
+    private float moveX, moveY;
+    private boolean firing, started, dead, choosingHero = true;
+    private int hp = 100, kills, wave = 1, score, ammo = 12;
+    private long lastFrame = System.currentTimeMillis();
+    private long lastDamage, lastShot, lastSpawn;
+    private long dashUntil, lastDash;
+    private float hitFlash;
+
+    private static class Enemy {
+        float x, y, radius, speed, hp, maxHp;
+        int type;
+        Enemy(float x, float y, int type, int wave) {
+            this.x=x; this.y=y; this.type=type;
+            radius = type == 2 ? 27 : (type == 1 ? 19 : 15);
+            speed = (type == 2 ? 24 : type == 1 ? 43 : 55) + wave * 1.8f;
+            maxHp = hp = (type == 2 ? 8 : type == 1 ? 3 : 2) + wave * .45f;
+        }
+    }
+    private static class Bullet {
+        float x,y,vx,vy,life=1.25f;
+        Bullet(float x,float y,float vx,float vy){this.x=x;this.y=y;this.vx=vx;this.vy=vy;}
+    }
+
+    public ZombieGameView(Context context) {
+        super(context);
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        setFocusable(true);
+    }
+
+    @Override protected void onDraw(Canvas raw) {
+        super.onDraw(raw);
+        float sx=getWidth()/(float)W, sy=getHeight()/(float)H;
+        raw.save(); raw.scale(sx,sy);
+        drawWorld(raw);
+        if (!started) drawMenu(raw);
+        else {
+            if (!dead) update();
+            drawActors(raw);
+            drawHud(raw);
+            if (dead) drawGameOver(raw);
+        }
+        raw.restore();
+        postInvalidateDelayed(16);
+    }
+
+    private void drawWorld(Canvas c) {
+        c.drawColor(0xff080f14);
+        paint.setColor(0xff17282b); paint.setStrokeWidth(1);
+        for(int x=0;x<W;x+=48)c.drawLine(x,0,x,H,paint);
+        for(int y=0;y<H;y+=48)c.drawLine(0,y,W,y,paint);
+        paint.setColor(0x332d4840);
+        for(int i=0;i<18;i++){
+            float x=(i*173+37)%W, y=(i*91+53)%H;
+            c.drawCircle(x,y,2+(i%3),paint);
+        }
+        paint.setColor(0xff20302e); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(3);
+        c.drawRoundRect(12,58,948,526,18,18,paint); paint.setStyle(Paint.Style.FILL);
+    }
+
+    private void drawMenu(Canvas c) {
+        text(c,"ODD ZOMBIES",480,128,54,0xffe5e8d5,true);
+        text(c,"THE NIGHT SHIFT",480,169,19,0xffa8c66c,true);
+        text(c,"CHOOSE YOUR SURVIVOR",480,235,18,0xffc4cbb9,true);
+        for(int i=0;i<3;i++){
+            float x=190+i*205;
+            box(c,x,270,175,112,i==hero?0xff34483b:0xff1b292b,i==hero?0xffbce36f:0xff53645a);
+            circle(c,x+87,306,19,HERO_COLORS[i]);
+            text(c,HEROES[i],x+87,350,18,0xffedf0df,true);
+            text(c,i==0?"FAST":i==1?"TOUGH":"BALANCED",x+87,370,11,0xffaeb9a5,false);
+        }
+        box(c,350,420,260,66,0xff354a38,0xffbce36f);
+        text(c,"START SURVIVAL",480,462,22,0xffe9f1dc,true);
+        text(c,"OFFLINE • SURVIVE THE WAVES",480,510,13,0xff81918b,false);
+    }
+
+    private void update() {
+        long now=System.currentTimeMillis();
+        float dt=Math.min(.04f,Math.max(.001f,(now-lastFrame)/1000f));
+        lastFrame=now;
+        float speed=hero==0?255:hero==1?190:220;
+        if(now<dashUntil)speed*=2.3f;
+        playerX=clamp(playerX+moveX*speed*dt,28,932);
+        playerY=clamp(playerY+moveY*speed*dt,78,505);
+
+        if(now-lastSpawn>Math.max(330,1250-wave*55)){
+            spawnEnemy(); lastSpawn=now;
+        }
+        if(firing && now-lastShot>(hero==0?210:hero==1?330:270)){
+            if(ammo>0){shoot();ammo--;lastShot=now;}
+            else if(now-lastShot>850){ammo=12;lastShot=now;}
+        }
+        if(ammo==0 && now-lastShot>850)ammo=12;
+
+        for(Iterator<Bullet> it=bullets.iterator();it.hasNext();){
+            Bullet b=it.next(); b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
+            boolean hit=false;
+            for(Iterator<Enemy> ei=enemies.iterator();ei.hasNext();){
+                Enemy e=ei.next();
+                if(distance(b.x,b.y,e.x,e.y)<e.radius+5){
+                    e.hp-=hero==1?2.2f:1.25f;hit=true;
+                    if(e.hp<=0){ei.remove();kills++;score+=e.type==2?100:e.type==1?35:15;if(kills%10==0)wave++;if(kills%6==0)hp=Math.min(100,hp+4);}
+                    break;
+                }
+            }
+            if(hit||b.life<=0||b.x<0||b.x>W||b.y<0||b.y>H)it.remove();
+        }
+
+        for(Enemy e:enemies){
+            float dx=playerX-e.x,dy=playerY-e.y,d=Math.max(1,(float)Math.hypot(dx,dy));
+            e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt;
+            if(d<e.radius+17 && now-lastDamage>650){
+                hp-=e.type==2?13:e.type==1?8:5;
+                lastDamage=now;hitFlash=.18f;
+                if(hp<=0){hp=0;dead=true;}
+            }
+        }
+        if(hitFlash>0)hitFlash-=dt;
+    }
+
+    private void spawnEnemy(){
+        int side=random.nextInt(4); float x=side==0?25:side==1?935:random.nextInt(W);
+        float y=side==2?75:side==3?510:78+random.nextInt(425);
+        int type=(wave%5==0 && kills>0 && kills%10<2)?2:(random.nextFloat()<Math.min(.35f,wave*.035f)?1:0);
+        enemies.add(new Enemy(x,y,type,wave));
+        if(enemies.size()>45)enemies.remove(0);
+    }
+
+    private void shoot(){
+        Enemy target=null;float best=Float.MAX_VALUE;
+        for(Enemy e:enemies){float d=distance(playerX,playerY,e.x,e.y);if(d<best){best=d;target=e;}}
+        float dx=target==null?1:target.x-playerX,dy=target==null?0:target.y-playerY;
+        float d=Math.max(1,(float)Math.hypot(dx,dy));
+        bullets.add(new Bullet(playerX,playerY,dx/d*510,dy/d*510));
+    }
+
+    private void drawActors(Canvas c){
+        for(Bullet b:bullets){circle(c,b.x,b.y,5,0xffffd77a);circle(c,b.x,b.y,2,0xffffffff);}
+        for(Enemy e:enemies){
+            int body=e.type==2?0xff75504a:e.type==1?0xff657d48:0xff4f7654;
+            circle(c,e.x,e.y,e.radius,body);
+            circle(c,e.x-6,e.y-4,3,0xffd6e77e);circle(c,e.x+6,e.y-4,3,0xffd6e77e);
+            box(c,e.x-8,e.y+6,16,4,0xff1a2920,0xff1a2920);
+            if(e.type==2||e.type==1){
+                box(c,e.x-e.radius,e.y-e.radius-9,e.radius*2,4,0xff26302b,0xff26302b);
+                box(c,e.x-e.radius,e.y-e.radius-9,e.radius*2*(e.hp/e.maxHp),4,0xffd66d56,0xffd66d56);
+            }
+        }
+        circle(c,playerX,playerY,18,HERO_COLORS[hero]);
+        circle(c,playerX-6,playerY-4,3,0xff152026);circle(c,playerX+6,playerY-4,3,0xff152026);
+        if(hitFlash>0){paint.setColor(0x55ff4038);c.drawRect(0,0,W,H,paint);}
+        drawControls(c);
+    }
+
+    private void drawControls(Canvas c){
+        circle(c,112,455,64,0x553b5550);circle(c,112,455,39,0x664d6960);
+        circle(c,112+moveX*25,455+moveY*25,17,0xffb9cb9b);
+        box(c,770,416,150,90,0xff314b3d,0xffbce36f);text(c,"FIRE",845,471,25,0xffedf2df,true);
+        box(c,600,438,115,60,0xff273a3c,0xff7d9a86);text(c,"DASH",657,476,18,0xffd9e4d1,true);
+    }
+
+    private void drawHud(Canvas c){
+        box(c,20,12,920,39,0xff142126,0xff344b45);
+        text(c,"WAVE "+wave,100,39,18,0xffdce6d3,true);
+        text(c,"KILLS "+kills,265,39,18,0xffdce6d3,true);
+        text(c,"SCORE "+score,430,39,18,0xffdce6d3,true);
+        text(c,"AMMO "+ammo,595,39,18,0xffe9c77f,true);
+        box(c,755,24,150,12,0xff39423b,0xff39423b);
+        box(c,755,24,150*hp/100f,12,0xffb6d36e,0xffb6d36e);
+    }
+
+    private void drawGameOver(Canvas c){
+        paint.setColor(0xc9080d12);c.drawRect(0,0,W,H,paint);
+        text(c,"OVERRUN",480,220,48,0xffe6b46c,true);
+        text(c,"KILLS  "+kills+"     SCORE  "+score,480,266,21,0xffe6e8d8,true);
+        box(c,350,300,260,70,0xff354a38,0xffbce36f);
+        text(c,"PLAY AGAIN",480,345,22,0xffedf2df,true);
+    }
+
+    private void box(Canvas c,float x,float y,float w,float h,int fill,int stroke){
+        paint.setColor(fill);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(x,y,x+w,y+h,12,12,paint);
+        paint.setColor(stroke);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);c.drawRoundRect(x,y,x+w,y+h,12,12,paint);paint.setStyle(Paint.Style.FILL);
+    }
+    private void circle(Canvas c,float x,float y,float r,int color){paint.setColor(color);paint.setStyle(Paint.Style.FILL);c.drawCircle(x,y,r,paint);}
+    private void text(Canvas c,String s,float x,float y,float size,int color,boolean bold){
+        paint.setColor(color);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTypeface(Typeface.create("sans-serif-condensed",bold?Typeface.BOLD:Typeface.NORMAL));c.drawText(s,x,y,paint);
+    }
+    private float clamp(float v,float a,float b){return Math.max(a,Math.min(b,v));}
+    private float distance(float x1,float y1,float x2,float y2){return (float)Math.hypot(x1-x2,y1-y2);}
+
+    @Override public boolean onTouchEvent(MotionEvent e){
+        float x=e.getX()*W/getWidth(),y=e.getY()*H/getHeight();
+        int action=e.getActionMasked();
+        if(!started){
+            if(action==MotionEvent.ACTION_DOWN){
+                if(y>250&&y<400){int pick=(int)((x-190)/205);if(pick>=0&&pick<3)hero=pick;}
+                if(y>405&&x>300&&x<660){started=true;lastFrame=System.currentTimeMillis();lastSpawn=lastFrame;}
+                invalidate();return true;
+            }
+            return true;
+        }
+        if(dead){
+            if(action==MotionEvent.ACTION_DOWN&&y>285&&y<390&&x>300&&x<660)resetGame();
+            return true;
+        }
+        if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_MOVE){
+            if(x<245&&y>365){
+                moveX=clamp((x-112)/62f,-1,1);moveY=clamp((y-455)/62f,-1,1);
+                float d=(float)Math.hypot(moveX,moveY);if(d>1){moveX/=d;moveY/=d;}
+            }else if(x>745&&y>395)firing=true;
+            else if(x>575&&x<730&&y>420&&System.currentTimeMillis()-lastDash>1800){
+                dashUntil=System.currentTimeMillis()+220;lastDash=System.currentTimeMillis();
+            }
+            return true;
+        }
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+            moveX=moveY=0;firing=false;return true;
+        }
+        return true;
+    }
+
+    private void resetGame(){
+        enemies.clear();bullets.clear();playerX=480;playerY=280;hp=100;kills=0;score=0;wave=1;ammo=12;
+        dead=false;firing=false;moveX=moveY=0;lastFrame=System.currentTimeMillis();lastSpawn=lastFrame;
+    }
 }
