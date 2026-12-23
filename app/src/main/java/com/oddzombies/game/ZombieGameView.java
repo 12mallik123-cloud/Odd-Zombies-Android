@@ -94,7 +94,6 @@ public class ZombieGameView extends View {
 
     public ZombieGameView(Context c){
         super(c);
-        setLayerType(View.LAYER_TYPE_SOFTWARE,null);
         setFocusable(true);
         prefs=c.getSharedPreferences("odd_zombies",Context.MODE_PRIVATE);
         sprites=new SpriteBank(c);
