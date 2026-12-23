@@ -1,0 +1,229 @@
+package com.oddzombies.game;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.os.SystemClock;
+import android.util.Log;
+
+import java.io.IOException;
+import java.io.InputStream;
+
+/** Loads and renders authored third-party 2D sprites and the depot tile set. */
+final class SpriteBank {
+    private static final String TAG = "OddZombiesSprites";
+    private final Context context;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Bitmap characterAtlas;
+    private final Bitmap[] zombieWalk = new Bitmap[17];
+    private final Bitmap[] zombieAttack = new Bitmap[9];
+    private final Bitmap[] floorTiles = new Bitmap[7];
+    private final Bitmap[] propTiles = new Bitmap[6];
+
+    private static final int[][] HERO_RECTS = {
+        // Scout: soldier1
+        {353,132,389,175, 113,0,165,43, 110,132,162,175, 264,44,306,87},
+        // Tank: manBrown
+        {459,44,492,87, 262,176,311,219, 214,88,263,131, 312,176,351,219},
+        // Medic: womanGreen
+        {386,44,422,87, 58,44,110,87, 111,44,163,87, 266,0,308,43}
+    };
+
+    SpriteBank(Context context) {
+        this.context = context.getApplicationContext();
+        characterAtlas = load("graphics/kenney/kenney_topdown_characters.png");
+        int[] floors = {10,405,407,409,411,413,415};
+        for (int i=0;i<floors.length;i++) floorTiles[i] = load(tilePath(floors[i]));
+        int[] props = {100,150,200,250,300,350};
+        for (int i=0;i<props.length;i++) propTiles[i] = load(tilePath(props[i]));
+        for (int i=0;i<zombieWalk.length;i++) {
+            zombieWalk[i] = load(String.format(java.util.Locale.US,
+                    "graphics/zombie/walk_%02d.png", i));
+        }
+        for (int i=0;i<zombieAttack.length;i++) {
+            zombieAttack[i] = load(String.format(java.util.Locale.US,
+                    "graphics/zombie/attack_%02d.png", i));
+        }
+    }
+
+    private String tilePath(int id) {
+        return String.format(java.util.Locale.US, "graphics/kenney/tiles/tile_%02d.png", id);
+    }
+
+    private Bitmap load(String path) {
+        try (InputStream in = context.getAssets().open(path)) {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inScaled = false;
+            Bitmap bitmap = BitmapFactory.decodeStream(in, null, options);
+            if (bitmap == null) Log.e(TAG, "Could not decode " + path);
+            return bitmap;
+        } catch (IOException e) {
+            Log.e(TAG, "Missing game asset: " + path, e);
+            return null;
+        }
+    }
+
+    boolean isReady() {
+        return characterAtlas != null && zombieWalk[0] != null && floorTiles[0] != null;
+    }
+
+    void drawHero(Canvas canvas, float x, float y, int hero, int mode, float angleDegrees,
+                  float scale, float timeSeconds) {
+        if (characterAtlas == null) return;
+        int h = Math.max(0, Math.min(2, hero));
+        int state = Math.max(0, Math.min(3, mode));
+        int[] r = HERO_RECTS[h];
+        int offset = state * 4;
+        Rect src = new Rect(r[offset],r[offset+1],r[offset+2],r[offset+3]);
+        float bob = state == 1 ? (float)Math.sin(timeSeconds * 13f) * 2.2f : 0f;
+        float w = 68f * scale;
+        float height = 74f * scale;
+        RectF dst = new RectF(x-w/2f, y-height/2f+bob, x+w/2f, y+height/2f+bob);
+        canvas.save();
+        canvas.rotate(angleDegrees, x, y);
+        canvas.drawBitmap(characterAtlas, src, dst, paint);
+        canvas.restore();
+    }
+
+    void drawZombie(Canvas canvas, float x, float y, boolean attacking, boolean boss,
+                    float angleDegrees, long now) {
+        Bitmap[] frames = attacking ? zombieAttack : zombieWalk;
+        if (frames.length == 0) return;
+        int fps = attacking ? 13 : 10;
+        int index = (int)((now / (1000 / fps)) % frames.length);
+        Bitmap frame = frames[index];
+        if (frame == null) frame = firstAvailable(frames);
+        if (frame == null) return;
+        float w = boss ? 112f : 78f;
+        float h = boss ? 121f : 84f;
+        RectF dst = new RectF(x-w/2f, y-h/2f, x+w/2f, y+h/2f);
+        canvas.save();
+        canvas.rotate(angleDegrees, x, y);
+        canvas.drawBitmap(frame, null, dst, paint);
+        canvas.restore();
+    }
+
+    private Bitmap firstAvailable(Bitmap[] frames) {
+        for (Bitmap b : frames) if (b != null) return b;
+        return null;
+    }
+
+    void drawMap(Canvas canvas, float timeSeconds) {
+        // Continuous textured concrete: authored Kenney tiles, intentionally no blank grid.
+        int[] pattern = {0,1,2,3,4,5,6};
+        for (int row=0; row<9; row++) {
+            for (int col=0; col<15; col++) {
+                int idx = pattern[(col*3 + row*5 + ((col+row)%4)) % pattern.length];
+                Bitmap tile = floorTiles[idx];
+                if (tile != null) {
+                    canvas.drawBitmap(tile, null,
+                            new RectF(col*64f, row*64f, col*64f+64f, row*64f+64f), paint);
+                }
+            }
+        }
+
+        // Loading-bay floor markings and service lanes.
+        Paint detail = new Paint(Paint.ANTI_ALIAS_FLAG);
+        detail.setColor(0x775e5a38);
+        detail.setStrokeWidth(4f);
+        canvas.drawLine(48,118,912,118,detail);
+        canvas.drawLine(48,470,912,470,detail);
+        detail.setColor(0x665f5738);
+        detail.setStrokeWidth(2f);
+        for(int x=92;x<880;x+=192) canvas.drawLine(x,120,x+82,120,detail);
+        for(int x=118;x<860;x+=246) canvas.drawLine(x,468,x+112,468,detail);
+
+        // Fixed industrial structures. These are solid, visually readable map props.
+        drawCrate(canvas, 105, 176, 58, 48, 0);
+        drawCrate(canvas, 160, 198, 46, 42, 1);
+        drawCrate(canvas, 744, 148, 64, 54, 2);
+        drawCrate(canvas, 804, 194, 46, 42, 0);
+        drawCrate(canvas, 254, 432, 70, 40, 1);
+        drawCrate(canvas, 638, 418, 62, 48, 2);
+        drawBarrel(canvas, 332, 170, 19, 0xffb55a37);
+        drawBarrel(canvas, 365, 178, 19, 0xff3f7890);
+        drawBarrel(canvas, 690, 352, 19, 0xffb55a37);
+        drawBarrel(canvas, 724, 362, 19, 0xff426d85);
+
+        // Perimeter fences, hazard posts, grates, and overhead lamps.
+        drawFence(canvas, 28, 82, 904, 8);
+        drawFence(canvas, 28, 506, 904, 8);
+        drawGrate(canvas, 440, 162, 72, 44);
+        drawGrate(canvas, 522, 382, 66, 42);
+        drawHazardStrip(canvas, 58, 462, 170, 8);
+        drawHazardStrip(canvas, 733, 250, 9, 142);
+        drawLamp(canvas, 56, 150, timeSeconds);
+        drawLamp(canvas, 902, 150, timeSeconds);
+        drawLamp(canvas, 880, 430, timeSeconds);
+
+        // Small toxic leak and pooled light on the right side of the depot.
+        Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        glow.setColor(0x2234f06c);
+        canvas.drawOval(774,292,892,350,glow);
+        glow.setColor(0x4438a85c);
+        canvas.drawOval(794,305,872,342,glow);
+    }
+
+    private void drawCrate(Canvas c,float x,float y,float w,float h,int variant) {
+        Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+        q.setColor(0x99000000); c.drawRoundRect(x+4,y+6,x+w+4,y+h+6,5,5,q);
+        q.setColor(variant==1?0xff765138:0xff94633d);
+        c.drawRoundRect(x,y,x+w,y+h,4,4,q);
+        q.setStyle(Paint.Style.STROKE);q.setStrokeWidth(3);q.setColor(0xffc18a54);
+        c.drawRoundRect(x+2,y+2,x+w-2,y+h-2,3,3,q);
+        c.drawLine(x+5,y+5,x+w-5,y+h-5,q);
+        c.drawLine(x+w-5,y+5,x+5,y+h-5,q);
+        q.setStyle(Paint.Style.FILL);q.setColor(0x55401f0f);
+        c.drawRect(x+w*.44f,y+3,x+w*.56f,y+h-3,q);
+    }
+
+    private void drawBarrel(Canvas c,float x,float y,float r,int color) {
+        Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+        q.setColor(0x88000000);c.drawOval(x-r+3,y-r+6,x+r+3,y+r+6,q);
+        q.setColor(color);c.drawRoundRect(x-r,y-r,x+r,y+r,6,6,q);
+        q.setColor(0xff26383a);q.setStyle(Paint.Style.STROKE);q.setStrokeWidth(3);
+        c.drawLine(x-r+2,y-r+7,x+r-2,y-r+7,q);
+        c.drawLine(x-r+2,y+r-7,x+r-2,y+r-7,q);
+        q.setStyle(Paint.Style.FILL);q.setColor(0x55ffffff);
+        c.drawOval(x-r+5,y-r+2,x-r+10,y+r-2,q);
+    }
+
+    private void drawFence(Canvas c,float x,float y,float w,float h) {
+        Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+        q.setColor(0xff222f34);c.drawRect(x,y,x+w,y+h,q);
+        q.setColor(0xff82908a);q.setStrokeWidth(2);
+        for(float p=x;p<x+w;p+=22)c.drawLine(p,y,p,y+h,q);
+        c.drawLine(x,y+h/2,x+w,y+h/2,q);
+        q.setColor(0xffffc36b);q.setStrokeWidth(4);
+        for(float p=x+9;p<x+w;p+=88)c.drawLine(p,y-3,p,y+h+3,q);
+    }
+
+    private void drawGrate(Canvas c,float x,float y,float w,float h) {
+        Paint q=new Paint(Paint.ANTI_ALIAS_FLAG);
+        q.setColor(0xff1a252a);c.drawRoundRect(x,y,x+w,y+h,3,3,q);
+        q.setColor(0xff59696a);q.setStrokeWidth(2);
+        for(float a=x+7;a<x+w;a+=10)c.drawLine(a,y+4,a,y+h-4,q);
+        for(float b=y+7;b<y+h;b+=10)c.drawLine(x+4,b,x+w-4,b,q);
+    }
+
+    private void drawHazardStrip(Canvas c,float x,float y,float w,float h) {
+        Paint q=new Paint(Paint.ANTI_ALIAS_FLAG);
+        q.setColor(0xffb58a3f);c.drawRect(x,y,x+w,y+h,q);
+        q.setColor(0xff252b2b);
+        if(w>h){for(float p=x-3;p<x+w;p+=22)c.drawLine(p,y+h,p+12,y,q);}
+        else{for(float p=y-3;p<y+h;p+=22)c.drawLine(x,p,x+w,p+12,q);}
+    }
+
+    private void drawLamp(Canvas c,float x,float y,float time) {
+        Paint q=new Paint(Paint.ANTI_ALIAS_FLAG);
+        float pulse=.55f+.45f*(float)Math.sin(time*2.1f+x*.02f);
+        q.setColor((int)(pulse*36)<<24|0xffffbc58);
+        c.drawCircle(x,y,34,q);
+        q.setColor(0xffffd68a);c.drawCircle(x,y,7,q);
+        q.setColor(0xff29363a);c.drawRect(x-3,y+7,x+3,y+42,q);
+    }
+}
