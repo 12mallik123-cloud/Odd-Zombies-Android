@@ -7,300 +7,486 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.Random;
 
+/**
+ * ODD ZOMBIES: LAST SHIFT
+ * A portrait-independent, landscape arcade survival game rendered with Android Canvas.
+ */
 public class ZombieGameView extends View {
-    private static final int W = 960, H = 540;
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Random random = new Random();
-    private final ArrayList<Enemy> enemies = new ArrayList<>();
-    private final ArrayList<Bullet> bullets = new ArrayList<>();
-
-    private static final String[] HEROES = {"SCOUT", "BRUISER", "MEDIC"};
-    private static final int[] HERO_COLORS = {0xffe9b96e, 0xffcf8064, 0xff83c5b5};
-    private int hero = 0;
-    private float playerX = 480, playerY = 280;
-    private float moveX, moveY;
-    private boolean firing, started, dead, choosingHero = true;
-    private int hp = 100, kills, wave = 1, score, ammo = 12;
-    private int bestScore;
-    private boolean savedRun;
-    private int joystickPointer = -1, firePointer = -1;
-    private long lastMedicRegen;
-    private long lastFrame = System.currentTimeMillis();
-    private long lastDamage, lastShot, lastSpawn;
-    private long dashUntil, lastDash;
-    private float hitFlash;
+    private static final int W=960,H=540;
+    private static final int BG=0xff080e13, PANEL=0xff111d23, PANEL2=0xff1a2b30;
+    private static final int ACID=0xffc7e36b, GOLD=0xffffbd69, TEXT=0xffe9efdf;
+    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Random rng=new Random();
+    private final ArrayList<Enemy> enemies=new ArrayList<>();
+    private final ArrayList<Bullet> bullets=new ArrayList<>();
+    private final ArrayList<Particle> particles=new ArrayList<>();
+    private final ArrayList<Pickup> pickups=new ArrayList<>();
+    private final ToneGenerator tones;
     private final LocalMultiplayer multiplayer;
-    private volatile String networkStatus = "LOCAL MULTIPLAYER • BETA";
-    private volatile float remotePlayerX = -100, remotePlayerY = -100;
-    private volatile int remotePlayerHp = 100;
-    private volatile boolean remotePlayerVisible;
-    private boolean networkMode;
+    private final SharedPreferences prefs;
 
-    private static class Enemy {
-        float x, y, radius, speed, hp, maxHp;
+    private static final String[] HERO={"SCOUT","TANK","MEDIC"};
+    private static final String[] HERO_DESC={"QUICK HANDS","HEAVY HITTER","FIELD SUPPORT"};
+    private static final int[] HERO_COLOR={0xffe7b66f,0xffcf7966,0xff80c7ad};
+    private int selectedHero;
+    private float px=480,py=280,mx,my;
+    private int hp=100,ammo=18,kills,score,wave=1,best;
+    private int combo,comboBest;
+    private long comboAt,lastFrame,lastSpawn,lastShot,lastDamage,lastDash,lastReload,lastMedic;
+    private long dashUntil,damageFlash,toastUntil;
+    private String toast="";
+    private boolean started,dead,paused,networkMode,fireHeld,reloading;
+    private int joyId=-1,fireId=-1;
+    private float remoteX=-100,remoteY=-100;
+    private boolean remoteVisible;
+    private volatile String networkStatus="LOCAL PLAY • READY";
+    private boolean saved;
+    private float worldTime;
+    private int waveKills;
+    private int waveGoal=12;
+    private boolean bossSpawned;
+    private final RectF tmp=new RectF();
+
+    private static final class Enemy {
+        float x,y,r,speed,hp,maxHp,phase;
         int type;
-        Enemy(float x, float y, int type, int wave) {
-            this.x=x; this.y=y; this.type=type;
-            radius = type == 2 ? 27 : (type == 1 ? 19 : 15);
-            speed = (type == 2 ? 24 : type == 1 ? 43 : 55) + wave * 1.8f;
-            maxHp = hp = (type == 2 ? 8 : type == 1 ? 3 : 2) + wave * .45f;
+        Enemy(float x,float y,int type,int wave){
+            this.x=x;this.y=y;this.type=type;phase=(float)Math.random()*6.28f;
+            r=type==2?31:type==1?21:15;
+            speed=(type==2?27:type==1?42:57)+Math.min(28,wave*1.2f);
+            maxHp=hp=(type==2?23:type==1?5:2.2f)+wave*(type==2?.9f:.35f);
         }
     }
-    private static class Bullet {
-        float x,y,vx,vy,life=1.25f;
+    private static final class Bullet {
+        float x,y,vx,vy,life=1.45f;
         Bullet(float x,float y,float vx,float vy){this.x=x;this.y=y;this.vx=vx;this.vy=vy;}
     }
-
-    public ZombieGameView(Context context) {
-        super(context);
-        setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-        setFocusable(true);
-        bestScore = context.getSharedPreferences("odd_zombies", Context.MODE_PRIVATE).getInt("best_score", 0);
-        multiplayer = new LocalMultiplayer(new LocalMultiplayer.Listener(){
-            @Override public void onStatus(String status){networkStatus=status;if(status.startsWith("CONNECTED")){networkMode=true;if(!started){started=true;lastFrame=System.currentTimeMillis();lastSpawn=lastFrame;}}invalidate();}
-            @Override public void onRemotePlayer(float x,float y,int remoteHp,boolean visible){remotePlayerX=x;remotePlayerY=y;remotePlayerHp=remoteHp;remotePlayerVisible=visible;invalidate();}
-        });
+    private static final class Particle {
+        float x,y,vx,vy,life,max,size;
+        int color;
+        Particle(float x,float y,float vx,float vy,float life,float size,int color){
+            this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.life=this.max=life;this.size=size;this.color=color;
+        }
+    }
+    private static final class Pickup {
+        float x,y,life=12;
+        int type;
+        Pickup(float x,float y,int type){this.x=x;this.y=y;this.type=type;}
     }
 
-    @Override protected void onDraw(Canvas raw) {
+    public ZombieGameView(Context c){
+        super(c);
+        setLayerType(View.LAYER_TYPE_SOFTWARE,null);
+        setFocusable(true);
+        prefs=c.getSharedPreferences("odd_zombies",Context.MODE_PRIVATE);
+        best=prefs.getInt("best_score",0);
+        ToneGenerator tg=null;
+        try{tg=new ToneGenerator(AudioManager.STREAM_MUSIC,45);}catch(Exception ignored){}
+        tones=tg;
+        multiplayer=new LocalMultiplayer(new LocalMultiplayer.Listener(){
+            @Override public void onStatus(String s){
+                networkStatus=s;
+                if(s.startsWith("CONNECTED")&&!started){networkMode=true;startRun();}
+                invalidate();
+            }
+            @Override public void onRemotePlayer(float x,float y,int h,boolean visible){
+                remoteX=x;remoteY=y;remoteVisible=visible;invalidate();
+            }
+        });
+        setKeepScreenOn(true);
+    }
+
+    @Override protected void onDraw(Canvas raw){
         super.onDraw(raw);
-        float sx=getWidth()/(float)W, sy=getHeight()/(float)H;
-        raw.save(); raw.scale(sx,sy);
-        drawWorld(raw);
-        if (!started) drawMenu(raw);
-        else {
-            if (!dead) update();
-            drawActors(raw);
+        float sx=getWidth()/(float)W,sy=getHeight()/(float)H;
+        raw.save();raw.scale(sx,sy);
+        worldTime=SystemClock.uptimeMillis()/1000f;
+        drawBackdrop(raw);
+        if(!started)drawMenu(raw);
+        else{
+            if(!dead&&!paused)updateGame();
+            drawWorldActors(raw);
             drawHud(raw);
-            if (dead) drawGameOver(raw);
+            if(paused)drawPause(raw);
+            if(dead)drawGameOver(raw);
         }
         raw.restore();
         postInvalidateDelayed(16);
     }
 
-    private void drawWorld(Canvas c) {
-        c.drawColor(0xff080f14);
-        paint.setColor(0xff17282b); paint.setStrokeWidth(1);
-        for(int x=0;x<W;x+=48)c.drawLine(x,0,x,H,paint);
-        for(int y=0;y<H;y+=48)c.drawLine(0,y,W,y,paint);
-        paint.setColor(0x332d4840);
-        for(int i=0;i<18;i++){
-            float x=(i*173+37)%W, y=(i*91+53)%H;
-            c.drawCircle(x,y,2+(i%3),paint);
+    private void drawBackdrop(Canvas c){
+        c.drawColor(BG);
+        p.setStyle(Paint.Style.FILL);
+        for(int i=0;i<26;i++){
+            float x=(i*173+31)%W;
+            float y=(i*97+19)%H;
+            p.setColor(i%3==0?0x332b493a:0x222c3d40);
+            c.drawCircle(x,y,1.4f+(i%3),p);
         }
-        paint.setColor(0xff20302e); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(3);
-        c.drawRoundRect(12,58,948,526,18,18,paint); paint.setStyle(Paint.Style.FILL);
+        p.setColor(0xff142329);p.setStrokeWidth(1);
+        for(int x=0;x<W;x+=48)c.drawLine(x,0,x,H,p);
+        for(int y=0;y<H;y+=48)c.drawLine(0,y,W,y,p);
+        p.setColor(0xff253a36);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.5f);
+        c.drawRoundRect(12,58,948,526,18,18,p);p.setStyle(Paint.Style.FILL);
+        // Subtle warning lights establish the game's toxic-night visual language.
+        for(int i=0;i<5;i++){
+            float pulse=.5f+.5f*(float)Math.sin(worldTime*2+i);
+            p.setColor((int)(pulse*35)<<24|0xffc7e36b);
+            c.drawCircle(34+i*220,72,3,p);
+        }
     }
 
-    private void drawMenu(Canvas c) {
-        text(c,"ODD ZOMBIES",480,128,54,0xffe5e8d5,true);
-        text(c,"THE NIGHT SHIFT",480,169,19,0xffa8c66c,true);
-        text(c,"CHOOSE YOUR SURVIVOR",480,235,18,0xffc4cbb9,true);
+    private void drawMenu(Canvas c){
+        // Brand mark: broken containment ring and three eyes.
+        p.setColor(0xffc7e36b);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(5);
+        c.drawArc(423,34,537,148,205,275,false,p);
+        p.setColor(0xffe8b66c);c.drawArc(423,34,537,148,25,75,false,p);
+        p.setStyle(Paint.Style.FILL);
+        circle(c,460,88,7,ACID);circle(c,480,78,7,ACID);circle(c,500,88,7,ACID);
+        text(c,"ODD ZOMBIES",480,178,55,TEXT,true);
+        text(c,"THE LAST SHIFT",480,207,16,ACID,true);
+        text(c,"SURVIVE THE NIGHT. KEEP YOURSELF HUMAN.",480,232,12,0xff9baea4,false);
+        text(c,"CHOOSE YOUR SURVIVOR",480,270,15,0xffc6d1c1,true);
         for(int i=0;i<3;i++){
-            float x=190+i*205;
-            box(c,x,270,175,112,i==hero?0xff34483b:0xff1b292b,i==hero?0xffbce36f:0xff53645a);
-            circle(c,x+87,306,19,HERO_COLORS[i]);
-            text(c,HEROES[i],x+87,350,18,0xffedf0df,true);
-            text(c,i==0?"FAST":i==1?"TOUGH":"BALANCED",x+87,370,11,0xffaeb9a5,false);
+            float x=183+i*205;
+            boolean chosen=i==selectedHero;
+            box(c,x,290,184,92,chosen?0xff263b31:PANEL,chosen?ACID:0xff34464a);
+            drawHero(c,x+92,319,i);
+            text(c,HERO[i],x+92,355,16,TEXT,true);
+            text(c,HERO_DESC[i],x+92,371,9,0xffa8b7a5,false);
         }
-        box(c,350,397,260,54,0xff354a38,0xffbce36f);
-        text(c,"START OFFLINE",480,432,21,0xffe9f1dc,true);
-        box(c,205,466,240,48,0xff273d3b,0xff7d9a86);
-        text(c,"HOST HOTSPOT",325,497,17,0xffd9e4d1,true);
-        box(c,515,466,240,48,0xff273d3b,0xff7d9a86);
-        text(c,"JOIN GAME",635,497,17,0xffd9e4d1,true);
-        text(c,"BEST SCORE  "+bestScore,480,385,14,0xffe9c77f,true);
-        text(c,networkStatus,480,532,11,0xffa8c66c,false);
+        box(c,346,397,268,52,0xff304832,ACID);
+        text(c,"START SURVIVAL",480,430,21,TEXT,true);
+        box(c,205,462,245,43,PANEL2,0xff688d77);
+        text(c,"HOST LOCAL GAME",327,490,15,TEXT,true);
+        box(c,510,462,245,43,PANEL2,0xff688d77);
+        text(c,"JOIN LOCAL GAME",632,490,15,TEXT,true);
+        text(c,"BEST RUN  "+best+"     •     BUILD 0.2",480,523,11,0xff9cae9e,false);
+        text(c,networkStatus,480,548,10,ACID,false);
     }
 
-    private void update() {
-        long now=System.currentTimeMillis();
+    private void drawHero(Canvas c,float x,float y,int hero){
+        int color=HERO_COLOR[hero];
+        circle(c,x,y,18,color);
+        circle(c,x-6,y-3,3,0xff172126);circle(c,x+6,y-3,3,0xff172126);
+        if(hero==1){box(c,x-24,y-17,48,7,0xff9c6557,0xff9c6557);}
+        if(hero==2){circle(c,x,y+22,5,0xffd9f0df);}
+    }
+
+    private void startRun(){
+        started=true;dead=false;paused=false;saved=false;
+        lastFrame=lastSpawn=SystemClock.uptimeMillis();
+        lastMedic=lastFrame;lastDamage=lastShot=lastDash=0;
+        invalidate();
+    }
+
+    private void updateGame(){
+        long now=SystemClock.uptimeMillis();
         float dt=Math.min(.04f,Math.max(.001f,(now-lastFrame)/1000f));
         lastFrame=now;
-        float speed=hero==0?255:hero==1?190:220;
-        if(now<dashUntil)speed*=2.3f;
-        playerX=clamp(playerX+moveX*speed*dt,28,932);
-        playerY=clamp(playerY+moveY*speed*dt,78,505);
-        multiplayer.updateLocal(playerX,playerY,hp);
-
-        if(hero==2 && now-lastMedicRegen>8000 && hp<100){hp=Math.min(100,hp+3);lastMedicRegen=now;}
-        if(now-lastSpawn>Math.max(330,1250-wave*55)){
-            spawnEnemy(); lastSpawn=now;
-        }
-        if(firing && now-lastShot>(hero==0?210:hero==1?330:270)){
+        float speed=selectedHero==0?255:selectedHero==1?178:218;
+        if(now<dashUntil)speed*=2.35f;
+        px=clamp(px+mx*speed*dt,30,930);py=clamp(py+my*speed*dt,80,505);
+        multiplayer.updateLocal(px,py,hp);
+        if(selectedHero==2&&now-lastMedic>7000&&hp<100){hp=Math.min(100,hp+2);lastMedic=now;showToast("MEDIC PASSIVE +2");}
+        if(fireHeld&&!reloading&&now-lastShot>(selectedHero==0?175:selectedHero==1?285:235)){
             if(ammo>0){shoot();ammo--;lastShot=now;}
-            else if(now-lastShot>850){ammo=12;lastShot=now;}
+            else beginReload();
         }
-        if(ammo==0 && now-lastShot>850)ammo=12;
+        if(reloading&&now-lastReload>1050){ammo=18;reloading=false;sound(3);}
+        if(now-lastSpawn>Math.max(310,1250-wave*42)){
+            spawnEnemy();lastSpawn=now;
+        }
+        if(kills>=wave*waveGoal&&!bossSpawned){
+            spawnBoss();bossSpawned=true;
+            showToast("ELITE MUTANT INBOUND");
+        }
+        if(bossSpawned&&enemies.isEmpty()){
+            wave++;waveKills=0;bossSpawned=false;hp=Math.min(100,hp+18);ammo=18;
+            showToast("WAVE "+wave+" • SUPPLY RESTORED");
+            sound(4);
+        }
+        updateBullets(dt);
+        updateEnemies(dt,now);
+        updatePickups(dt);
+        updateParticles(dt);
+        if(combo>0&&now-comboAt>2400)combo=0;
+    }
 
+    private void spawnEnemy(){
+        int side=rng.nextInt(4);
+        float x=side==0?24:side==1?936:rng.nextInt(W);
+        float y=side==2?75:side==3?510:80+rng.nextInt(425);
+        int type=rng.nextFloat()<Math.min(.38f,.08f+wave*.025f)?1:0;
+        enemies.add(new Enemy(x,y,type,wave));
+        if(enemies.size()>52)enemies.remove(0);
+    }
+    private void spawnBoss(){
+        int side=rng.nextInt(4);
+        float x=side==0?35:side==1?925:rng.nextInt(W);
+        float y=side==2?82:side==3?505:90+rng.nextInt(400);
+        enemies.add(new Enemy(x,y,2,wave));
+    }
+
+    private void shoot(){
+        Enemy target=null;float nearest=Float.MAX_VALUE;
+        for(Enemy e:enemies){float d=dist(px,py,e.x,e.y);if(d<nearest){nearest=d;target=e;}}
+        float dx=target==null?1:target.x-px,dy=target==null?0:target.y-py;
+        float d=Math.max(1,(float)Math.hypot(dx,dy));
+        float spread=(rng.nextFloat()-.5f)*(selectedHero==1?.12f:.045f);
+        float vx=dx/d,vy=dy/d;
+        float cos=(float)Math.cos(spread),sin=(float)Math.sin(spread);
+        bullets.add(new Bullet(px,py,(vx*cos-vy*sin)*570,(vx*sin+vy*cos)*570));
+        burst(px+vx*15,py+vy*15,3,GOLD);
+        sound(1);
+    }
+
+    private void beginReload(){
+        if(!reloading&&ammo<18){reloading=true;lastReload=SystemClock.uptimeMillis();showToast("RELOADING");sound(2);}
+    }
+
+    private void updateBullets(float dt){
         for(Iterator<Bullet> it=bullets.iterator();it.hasNext();){
-            Bullet b=it.next(); b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
+            Bullet b=it.next();b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
             boolean hit=false;
             for(Iterator<Enemy> ei=enemies.iterator();ei.hasNext();){
                 Enemy e=ei.next();
-                if(distance(b.x,b.y,e.x,e.y)<e.radius+5){
-                    e.hp-=hero==1?2.2f:1.25f;hit=true;
-                    if(e.hp<=0){ei.remove();kills++;score+=e.type==2?100:e.type==1?35:15;if(kills%10==0)wave++;if(kills%6==0)hp=Math.min(100,hp+4);}
+                if(dist(b.x,b.y,e.x,e.y)<e.r+5){
+                    e.hp-=selectedHero==1?2.5f:1.45f;hit=true;
+                    burst(b.x,b.y,4,0xffffd78a);
+                    if(e.hp<=0){
+                        ei.remove();kills++;waveKills++;
+                        int points=e.type==2?350:e.type==1?55:20;
+                        combo++;comboAt=SystemClock.uptimeMillis();comboBest=Math.max(comboBest,combo);
+                        score+=points+Math.min(200,combo*3);
+                        if(kills%8==0)hp=Math.min(100,hp+3);
+                        if(rng.nextFloat()<.18f)pickups.add(new Pickup(e.x,e.y,rng.nextInt(2)));
+                        sound(e.type==2?5:4);
+                    }
                     break;
                 }
             }
             if(hit||b.life<=0||b.x<0||b.x>W||b.y<0||b.y>H)it.remove();
         }
+    }
 
+    private void updateEnemies(float dt,long now){
         for(Enemy e:enemies){
-            float dx=playerX-e.x,dy=playerY-e.y,d=Math.max(1,(float)Math.hypot(dx,dy));
-            e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt;
-            if(d<e.radius+17 && now-lastDamage>650){
-                hp-=e.type==2?13:e.type==1?8:5;
-                lastDamage=now;hitFlash=.18f;
-                if(hp<=0){hp=0;dead=true;}
+            float dx=px-e.x,dy=py-e.y,d=Math.max(1,(float)Math.hypot(dx,dy));
+            e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt;e.phase+=dt*4;
+            if(d<e.r+17&&now-lastDamage>620){
+                int damage=e.type==2?20:e.type==1?10:6;
+                hp=Math.max(0,hp-damage);lastDamage=now;damageFlash=now+160;
+                burst(px,py,8,0xffff6858);sound(6);
+                if(hp<=0)finishRun();
             }
         }
-        if(hitFlash>0)hitFlash-=dt;
     }
 
-    private void spawnEnemy(){
-        int side=random.nextInt(4); float x=side==0?25:side==1?935:random.nextInt(W);
-        float y=side==2?75:side==3?510:78+random.nextInt(425);
-        int type=(wave%5==0 && kills>0 && kills%10<2)?2:(random.nextFloat()<Math.min(.35f,wave*.035f)?1:0);
-        enemies.add(new Enemy(x,y,type,wave));
-        if(enemies.size()>45)enemies.remove(0);
-    }
-
-    private void shoot(){
-        Enemy target=null;float best=Float.MAX_VALUE;
-        for(Enemy e:enemies){float d=distance(playerX,playerY,e.x,e.y);if(d<best){best=d;target=e;}}
-        float dx=target==null?1:target.x-playerX,dy=target==null?0:target.y-playerY;
-        float d=Math.max(1,(float)Math.hypot(dx,dy));
-        bullets.add(new Bullet(playerX,playerY,dx/d*510,dy/d*510));
-    }
-
-    private void drawActors(Canvas c){
-        for(Bullet b:bullets){circle(c,b.x,b.y,5,0xffffd77a);circle(c,b.x,b.y,2,0xffffffff);}
-        for(Enemy e:enemies){
-            int body=e.type==2?0xff75504a:e.type==1?0xff657d48:0xff4f7654;
-            circle(c,e.x,e.y,e.radius,body);
-            circle(c,e.x-6,e.y-4,3,0xffd6e77e);circle(c,e.x+6,e.y-4,3,0xffd6e77e);
-            box(c,e.x-8,e.y+6,16,4,0xff1a2920,0xff1a2920);
-            if(e.type==2||e.type==1){
-                box(c,e.x-e.radius,e.y-e.radius-9,e.radius*2,4,0xff26302b,0xff26302b);
-                box(c,e.x-e.radius,e.y-e.radius-9,e.radius*2*(e.hp/e.maxHp),4,0xffd66d56,0xffd66d56);
-            }
+    private void updatePickups(float dt){
+        for(Iterator<Pickup> it=pickups.iterator();it.hasNext();){
+            Pickup d=it.next();d.life-=dt;
+            if(dist(px,py,d.x,d.y)<34){
+                if(d.type==0){hp=Math.min(100,hp+25);showToast("MED KIT +25");}
+                else{ammo=18;reloading=false;showToast("AMMO REFILL");}
+                sound(4);burst(d.x,d.y,12,d.type==0?0xff80c7ad:GOLD);it.remove();
+            }else if(d.life<=0)it.remove();
         }
-        circle(c,playerX,playerY,18,HERO_COLORS[hero]);
-        circle(c,playerX-6,playerY-4,3,0xff152026);circle(c,playerX+6,playerY-4,3,0xff152026);
-        if(remotePlayerVisible){circle(c,remotePlayerX,remotePlayerY,20,0xff78bce0);circle(c,remotePlayerX-6,remotePlayerY-4,3,0xff14202b);circle(c,remotePlayerX+6,remotePlayerY-4,3,0xff14202b);text(c,"ALLY",remotePlayerX,remotePlayerY-29,11,0xffa9dfff,true);}
-        if(hitFlash>0){paint.setColor(0x55ff4038);c.drawRect(0,0,W,H,paint);}
+    }
+
+    private void burst(float x,float y,int count,int color){
+        for(int i=0;i<count;i++){
+            double a=rng.nextDouble()*Math.PI*2;float v=25+rng.nextFloat()*125;
+            particles.add(new Particle(x,y,(float)Math.cos(a)*v,(float)Math.sin(a)*v,.25f+rng.nextFloat()*.4f,2+rng.nextFloat()*3,color));
+        }
+    }
+    private void updateParticles(float dt){
+        for(Iterator<Particle> it=particles.iterator();it.hasNext();){
+            Particle a=it.next();a.x+=a.vx*dt;a.y+=a.vy*dt;a.vx*=.96f;a.vy*=.96f;a.life-=dt;if(a.life<=0)it.remove();
+        }
+        if(particles.size()>240)particles.subList(0,particles.size()-240).clear();
+    }
+
+    private void drawWorldActors(Canvas c){
+        // Floor hazard markings.
+        p.setColor(0x223b5545);p.setStrokeWidth(2);
+        for(int i=0;i<8;i++){float x=(i*131+worldTime*18)%W;c.drawLine(x,510,x+32,510,p);}
+        for(Particle a:particles){p.setColor(a.color);p.setAlpha((int)(255*Math.max(0,a.life/a.max)));c.drawCircle(a.x,a.y,a.size,p);}p.setAlpha(255);
+        for(Pickup d:pickups){
+            int col=d.type==0?0xff80c7ad:GOLD;
+            circle(c,d.x,d.y,13,col);text(c,d.type==0?"+":"A",d.x,d.y+5,14,0xff142126,true);
+        }
+        for(Bullet b:bullets){circle(c,b.x,b.y,5,GOLD);circle(c,b.x,b.y,2,Color.WHITE);}
+        for(Enemy e:enemies)drawEnemy(c,e);
+        drawHero(c,px,py,selectedHero);
+        if(remoteVisible){circle(c,remoteX,remoteY,21,0xff78bce0);text(c,"ALLY",remoteX,remoteY-28,10,0xffb5e2fa,true);}
         drawControls(c);
+        if(SystemClock.uptimeMillis()<damageFlash){p.setColor(0x44ff382f);c.drawRect(0,0,W,H,p);}
+    }
+
+    private void drawEnemy(Canvas c,Enemy e){
+        int body=e.type==2?0xff754d49:e.type==1?0xff77864c:0xff4f7958;
+        float bob=(float)Math.sin(e.phase)*2;
+        circle(c,e.x,e.y+bob,e.r,body);
+        circle(c,e.x-e.r*.32f,e.y-4,3.5f,0xffd9ed83);circle(c,e.x+e.r*.32f,e.y-4,3.5f,0xffd9ed83);
+        p.setColor(0xff18251f);p.setStrokeWidth(3);c.drawLine(e.x-5,e.y+8,e.x+5,e.y+8,p);
+        if(e.type!=0){
+            box(c,e.x-e.r,e.y-e.r-12,e.r*2,5,0xff27332e,0xff27332e);
+            box(c,e.x-e.r,e.y-e.r-12,e.r*2*Math.max(0,e.hp/e.maxHp),5,e.type==2?0xffff8b55:ACID,e.type==2?0xffff8b55:ACID);
+        }
+        if(e.type==2)text(c,"ELITE",e.x,e.y-e.r-18,10,0xffffc17a,true);
     }
 
     private void drawControls(Canvas c){
-        circle(c,112,455,64,0x553b5550);circle(c,112,455,39,0x664d6960);
-        circle(c,112+moveX*25,455+moveY*25,17,0xffb9cb9b);
-        box(c,770,416,150,90,0xff314b3d,0xffbce36f);text(c,"FIRE",845,471,25,0xffedf2df,true);
-        box(c,600,438,115,60,0xff273a3c,0xff7d9a86);text(c,"DASH",657,476,18,0xffd9e4d1,true);
+        circle(c,112,455,65,0x663d5751);circle(c,112,455,40,0x66516b61);
+        circle(c,112+mx*25,455+my*25,17,0xffc7d8a5);
+        box(c,770,416,150,90,0xff304936,ACID);text(c,"FIRE",845,471,24,TEXT,true);
+        box(c,604,438,112,60,PANEL2,0xff779581);text(c,"DASH",660,475,16,TEXT,true);
+        box(c,464,438,112,60,PANEL2,0xff779581);text(c,"RELOAD",520,475,14,TEXT,true);
     }
 
     private void drawHud(Canvas c){
-        box(c,20,12,920,39,0xff142126,0xff344b45);
-        text(c,"WAVE "+wave,100,39,18,0xffdce6d3,true);
-        text(c,"KILLS "+kills,265,39,18,0xffdce6d3,true);
-        text(c,"SCORE "+score,430,39,18,0xffdce6d3,true);
-        text(c,"AMMO "+ammo,575,39,18,0xffe9c77f,true);
-        text(c,"BEST "+bestScore,700,39,15,0xffb9c99f,true);
-        box(c,755,24,150,12,0xff39423b,0xff39423b);
-        box(c,755,24,150*hp/100f,12,0xffb6d36e,0xffb6d36e);
+        box(c,18,12,924,39,PANEL,0xff354a47);
+        text(c,"SHIFT "+wave,92,38,17,TEXT,true);
+        text(c,"KILLS "+kills,222,38,16,TEXT,true);
+        text(c,"SCORE "+score,370,38,16,TEXT,true);
+        text(c,"AMMO "+(reloading?"...":ammo+"/18"),535,38,15,GOLD,true);
+        text(c,"BEST "+best,685,38,14,0xffb9c99f,true);
+        box(c,775,25,126,11,0xff35433c,0xff35433c);
+        box(c,775,25,126*hp/100f,11,hp>35?ACID:0xffff715e,hp>35?ACID:0xffff715e);
+        box(c,908,14,26,26,PANEL2,0xff81968a);text(c,paused?"▶":"Ⅱ",921,33,13,TEXT,true);
+        if(combo>=3)text(c,"STREAK  x"+combo,480,76,16,GOLD,true);
+        if(bossSpawned)text(c,"ELITE MUTANT • DEFEAT IT TO CLEAR THE SHIFT",480,98,12,0xffffa66f,true);
+        if(toast.length()>0&&SystemClock.uptimeMillis()<toastUntil){
+            box(c,355,112,250,34,0xee1d3029,ACID);text(c,toast,480,135,13,TEXT,true);
+        }
     }
 
-    private void drawGameOver(Canvas c){
-        if(!savedRun){
-            if(score>bestScore){bestScore=score;getContext().getSharedPreferences("odd_zombies",Context.MODE_PRIVATE).edit().putInt("best_score",bestScore).apply();}
-            savedRun=true;
+    private void drawPause(Canvas c){
+        p.setColor(0xc9081014);c.drawRect(0,0,W,H,p);
+        text(c,"SHIFT PAUSED",480,220,42,TEXT,true);
+        text(c,"TAKE A BREATH. THE NIGHT IS WAITING.",480,258,15,0xffa8b9a7,false);
+        box(c,350,300,260,60,0xff304936,ACID);text(c,"RESUME",480,338,21,TEXT,true);
+        box(c,350,374,260,48,PANEL2,0xff718a7c);text(c,"RESTART RUN",480,405,16,TEXT,true);
+    }
+
+    private void finishRun(){
+        dead=true;fireHeld=false;mx=my=0;
+        if(!saved){
+            if(score>best){best=score;prefs.edit().putInt("best_score",best).apply();}
+            saved=true;
         }
-        paint.setColor(0xc9080d12);c.drawRect(0,0,W,H,paint);
-        text(c,"OVERRUN",480,220,48,0xffe6b46c,true);
-        text(c,"KILLS  "+kills+"     SCORE  "+score,480,266,21,0xffe6e8d8,true);
-        box(c,350,300,260,70,0xff354a38,0xffbce36f);
-        text(c,"PLAY AGAIN",480,345,22,0xffedf2df,true);
+        sound(7);
+    }
+    private void drawGameOver(Canvas c){
+        p.setColor(0xd9080d12);c.drawRect(0,0,W,H,p);
+        text(c,"SHIFT OVER",480,190,44,0xffffbd69,true);
+        text(c,"YOU HELD THE LINE.",480,220,15,0xffb8c8b6,true);
+        text(c,"KILLS  "+kills+"     SCORE  "+score+"     BEST  "+best,480,264,20,TEXT,true);
+        text(c,"BEST STREAK  x"+comboBest,480,290,13,ACID,false);
+        box(c,350,324,260,62,0xff304936,ACID);text(c,"PLAY AGAIN",480,363,21,TEXT,true);
+        box(c,350,399,260,45,PANEL2,0xff718a7c);text(c,"MAIN MENU",480,428,15,TEXT,true);
+    }
+
+    private void showToast(String s){toast=s;toastUntil=SystemClock.uptimeMillis()+1800;}
+    private void sound(int tone){
+        if(tones==null)return;
+        try{
+            int t=tone==1?ToneGenerator.TONE_PROP_BEEP:
+                tone==2?ToneGenerator.TONE_DTMF_5:
+                tone==3?ToneGenerator.TONE_PROP_ACK:
+                tone==4?ToneGenerator.TONE_PROP_BEEP2:
+                tone==5?ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD:
+                tone==6?ToneGenerator.TONE_PROP_NACK:ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK;
+            tones.startTone(t,65);
+        }catch(Exception ignored){}
     }
 
     private void box(Canvas c,float x,float y,float w,float h,int fill,int stroke){
-        paint.setColor(fill);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(x,y,x+w,y+h,12,12,paint);
-        paint.setColor(stroke);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);c.drawRoundRect(x,y,x+w,y+h,12,12,paint);paint.setStyle(Paint.Style.FILL);
+        p.setStyle(Paint.Style.FILL);p.setColor(fill);c.drawRoundRect(x,y,x+w,y+h,10,10,p);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(stroke);c.drawRoundRect(x,y,x+w,y+h,10,10,p);p.setStyle(Paint.Style.FILL);
     }
-    private void circle(Canvas c,float x,float y,float r,int color){paint.setColor(color);paint.setStyle(Paint.Style.FILL);c.drawCircle(x,y,r,paint);}
+    private void circle(Canvas c,float x,float y,float r,int color){p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawCircle(x,y,r,p);}
     private void text(Canvas c,String s,float x,float y,float size,int color,boolean bold){
-        paint.setColor(color);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTypeface(Typeface.create("sans-serif-condensed",bold?Typeface.BOLD:Typeface.NORMAL));c.drawText(s,x,y,paint);
+        p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTextSize(size);p.setTextAlign(Paint.Align.CENTER);
+        p.setTypeface(Typeface.create("sans-serif-condensed",bold?Typeface.BOLD:Typeface.NORMAL));c.drawText(s,x,y,p);
     }
     private float clamp(float v,float a,float b){return Math.max(a,Math.min(b,v));}
-    private float distance(float x1,float y1,float x2,float y2){return (float)Math.hypot(x1-x2,y1-y2);}
+    private float dist(float x1,float y1,float x2,float y2){return (float)Math.hypot(x1-x2,y1-y2);}
 
     @Override public boolean onTouchEvent(MotionEvent e){
-        int action=e.getActionMasked();
-        int index=e.getActionIndex();
-        float x=e.getX(index)*W/getWidth(), y=e.getY(index)*H/getHeight();
+        int action=e.getActionMasked(),index=e.getActionIndex();
+        float x=e.getX(index)*W/Math.max(1,getWidth()),y=e.getY(index)*H/Math.max(1,getHeight());
         if(!started){
             if(action==MotionEvent.ACTION_DOWN){
-                if(y>250&&y<400){int pick=(int)((x-190)/205);if(pick>=0&&pick<3)hero=pick;}
-                if(y>390&&y<455&&x>300&&x<660){networkMode=false;started=true;lastFrame=System.currentTimeMillis();lastSpawn=lastFrame;}
-                if(y>460&&x>190&&x<460){networkStatus="STARTING HOTSPOT HOST…";multiplayer.startHost();networkMode=true;started=true;lastFrame=System.currentTimeMillis();lastSpawn=lastFrame;}
-                if(y>460&&x>500&&x<770){networkStatus="SEARCHING FOR HOST…";multiplayer.discoverAndJoin();}
+                if(y>280&&y<390){int pick=(int)((x-183)/205);if(pick>=0&&pick<3)selectedHero=pick;}
+                else if(y>390&&y<455&&x>300&&x<660){networkMode=false;startRun();}
+                else if(y>455&&x>190&&x<460){networkMode=true;started=true;startRun();multiplayer.startHost();showToast("HOST STARTING");}
+                else if(y>455&&x>500&&x<770){networkMode=true;multiplayer.discoverAndJoin();}
                 invalidate();return true;
             }
             return true;
         }
+        if(paused){
+            if(action==MotionEvent.ACTION_DOWN){
+                if(y>285&&y<365&&x>320&&x<640){paused=false;lastFrame=SystemClock.uptimeMillis();}
+                else if(y>370&&y<435&&x>320&&x<640){resetRun();startRun();}
+            }
+            return true;
+        }
         if(dead){
-            if(action==MotionEvent.ACTION_DOWN&&y>285&&y<390&&x>300&&x<660)resetGame();
+            if(action==MotionEvent.ACTION_DOWN){
+                if(y>315&&y<390&&x>320&&x<640){resetRun();startRun();}
+                else if(y>395&&y<455&&x>320&&x<640){started=false;dead=false;networkMode=false;multiplayer.close();}
+            }
             return true;
         }
         if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
             int id=e.getPointerId(index);
-            if(x<245&&y>365){
-                joystickPointer=id;
-                updateJoystick(e,index);
-            }else if(x>745&&y>395){
-                firePointer=id; firing=true;
-            }else if(x>575&&x<730&&y>420&&System.currentTimeMillis()-lastDash>1800){
-                dashUntil=System.currentTimeMillis()+220;lastDash=System.currentTimeMillis();
-            }
+            if(y<52&&x>890){paused=true;fireHeld=false;mx=my=0;return true;}
+            if(x<245&&y>365){joyId=id;setJoystick(e,index);}
+            else if(x>745&&y>395){fireId=id;fireHeld=true;}
+            else if(x>590&&x<730&&y>420){
+                long now=SystemClock.uptimeMillis();
+                if(now-lastDash>1900){dashUntil=now+260;lastDash=now;burst(px,py,9,ACID);sound(3);}
+            }else if(x>450&&x<585&&y>420){beginReload();}
             return true;
         }
         if(action==MotionEvent.ACTION_MOVE){
-            if(joystickPointer!=-1){
-                int p=e.findPointerIndex(joystickPointer);
-                if(p>=0)updateJoystick(e,p);
-            }
+            if(joyId!=-1){int j=e.findPointerIndex(joyId);if(j>=0)setJoystick(e,j);}
             return true;
         }
         if(action==MotionEvent.ACTION_POINTER_UP||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
-            if(action==MotionEvent.ACTION_CANCEL){
-                joystickPointer=firePointer=-1;moveX=moveY=0;firing=false;return true;
-            }
+            if(action==MotionEvent.ACTION_CANCEL){joyId=fireId=-1;mx=my=0;fireHeld=false;return true;}
             int id=e.getPointerId(index);
-            if(id==joystickPointer){joystickPointer=-1;moveX=moveY=0;}
-            if(id==firePointer){firePointer=-1;firing=false;}
+            if(id==joyId){joyId=-1;mx=my=0;}
+            if(id==fireId){fireId=-1;fireHeld=false;}
             return true;
         }
         return true;
     }
 
-    private void updateJoystick(MotionEvent e,int pointer){
-        float x=e.getX(pointer)*W/getWidth(), y=e.getY(pointer)*H/getHeight();
-        moveX=clamp((x-112)/62f,-1,1);moveY=clamp((y-455)/62f,-1,1);
-        float d=(float)Math.hypot(moveX,moveY);if(d>1){moveX/=d;moveY/=d;}
+    private void setJoystick(MotionEvent e,int index){
+        float x=e.getX(index)*W/Math.max(1,getWidth()),y=e.getY(index)*H/Math.max(1,getHeight());
+        mx=clamp((x-112)/62f,-1,1);my=clamp((y-455)/62f,-1,1);
+        float d=(float)Math.hypot(mx,my);if(d>1){mx/=d;my/=d;}
     }
-
-    @Override protected void onDetachedFromWindow(){super.onDetachedFromWindow();multiplayer.close();}
-
-    private void resetGame(){
-        enemies.clear();bullets.clear();playerX=480;playerY=280;hp=100;kills=0;score=0;wave=1;ammo=12;remotePlayerVisible=false;
-        dead=false;savedRun=false;firing=false;joystickPointer=firePointer=-1;moveX=moveY=0;lastMedicRegen=System.currentTimeMillis();lastFrame=System.currentTimeMillis();lastSpawn=lastFrame;
+    private void resetRun(){
+        enemies.clear();bullets.clear();particles.clear();pickups.clear();
+        px=480;py=280;hp=100;ammo=18;kills=score=0;wave=1;combo=comboBest=waveKills=0;
+        bossSpawned=false;dead=paused=false;saved=false;reloading=false;fireHeld=false;
+        joyId=fireId=-1;mx=my=0;remoteVisible=false;
+    }
+    @Override protected void onDetachedFromWindow(){
+        super.onDetachedFromWindow();multiplayer.close();if(tones!=null)tones.release();setKeepScreenOn(false);
     }
 }
