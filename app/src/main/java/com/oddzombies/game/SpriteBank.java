@@ -18,6 +18,9 @@ final class SpriteBank {
     private static final String TAG = "OddZombiesSprites";
     private final Context context;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Paint mapPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint detailPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Bitmap characterAtlas;
     private final Bitmap[] zombieWalk = new Bitmap[17];
     private final Bitmap[] zombieAttack = new Bitmap[9];
@@ -181,14 +184,13 @@ final class SpriteBank {
                 int idx = pattern[(col*3 + row*5 + ((col+row)%4)) % pattern.length];
                 Bitmap tile = floorTiles[idx];
                 if (tile != null) {
-                    canvas.drawBitmap(tile, null,
-                            new RectF(col*64f, row*64f, col*64f+64f, row*64f+64f), paint);
+                    canvas.drawBitmap(tile, col*64f, row*64f, paint);
                 }
             }
         }
 
         // Loading-bay floor markings and service lanes.
-        Paint detail = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint detail = detailPaint;
         detail.setColor(0x775e5a38);
         detail.setStrokeWidth(4f);
         canvas.drawLine(48,118,912,118,detail);
@@ -222,7 +224,7 @@ final class SpriteBank {
         drawLamp(canvas, 880, 430, timeSeconds);
 
         // Small toxic leak and pooled light on the right side of the depot.
-        Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint glow = glowPaint;
         glow.setColor(0x2234f06c);
         canvas.drawOval(774,292,892,350,glow);
         glow.setColor(0x4438a85c);
@@ -230,7 +232,7 @@ final class SpriteBank {
     }
 
     private void drawCrate(Canvas c,float x,float y,float w,float h,int variant) {
-        Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint q = mapPaint;
         q.setColor(0x99000000); c.drawRoundRect(x+4,y+6,x+w+4,y+h+6,5,5,q);
         q.setColor(variant==1?0xff765138:0xff94633d);
         c.drawRoundRect(x,y,x+w,y+h,4,4,q);
@@ -264,7 +266,7 @@ final class SpriteBank {
     }
 
     private void drawGrate(Canvas c,float x,float y,float w,float h) {
-        Paint q=new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint q=mapPaint;
         q.setColor(0xff1a252a);c.drawRoundRect(x,y,x+w,y+h,3,3,q);
         q.setColor(0xff59696a);q.setStrokeWidth(2);
         for(float a=x+7;a<x+w;a+=10)c.drawLine(a,y+4,a,y+h-4,q);
