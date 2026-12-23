@@ -1,21 +1,18 @@
 # ODD ZOMBIES — Android 2D survival
 
-A native Android landscape survival game. The initial playable milestone includes an offline arena, multitouch movement and fire controls, escalating zombie pressure, a health system, persistent best score, kill counter and restart flow. An experimental local host/join discovery flow and remote-player marker are being developed.
+A native Android landscape survival game with an offline arena, three selectable survivors, multitouch movement and fire controls, escalating zombie waves, health/ammo systems, dash, scoring, persistent best score, and restart flow.
 
 ## Android project
 - Minimum Android: 6.0 / API 23
 - Compile / target SDK: 35
 - Java 17, Android Gradle Plugin 8.7.3
-- Debug build: `gradle --no-daemon :app:assembleDebug`
+- Build: `gradle --no-daemon :app:assembleDebug`
 
-## Build artifact
-GitHub Actions workflow: **Android APK**. On a successful run, download the `odd-zombies-debug-apk` artifact from the Actions run.
+## APK
+The **Android APK** GitHub Actions workflow builds the debug APK, verifies that the APK exists and is non-empty, and publishes a SHA-256 checksum alongside it. Download the `odd-zombies-debug-apk` artifact from the latest successful Actions run.
 
-## Roadmap
-- Four distinct survivors and character-specific skills
-- Expanded enemy roster, boss encounters and balanced wave progression
-- Local multiplayer over Wi-Fi / phone hotspot (experimental UDP discovery; one remote player prototype)
-- Sound, accessibility, device profiling and physical-device QA
+## Local multiplayer status
+The current host/join mode is an experimental one-peer UDP position-sync prototype for devices on the same Wi-Fi network or phone hotspot. Discovery retries, socket timeouts, stale-peer handling, and host/client state broadcasting are implemented. It is not equivalent to a complete cooperative multiplayer game: zombie AI, bullets, damage, waves, score, and match state are still simulated independently on each phone. Hotspot broadcast behavior varies by Android device and manufacturer.
 
-## Important status note
-This repository currently contains the first playable offline foundation. Local multiplayer is an experimental one-peer UDP prototype and has not been tested between physical phones or across hotspot implementations. Four-player rooms, host-authoritative gameplay, reconnect handling, and release-grade device testing are not complete. Do not treat the project as a finished release until those milestones pass.
+## Not yet release-ready
+This project has not completed two-physical-device testing, device compatibility testing, multiplayer gameplay synchronization, reconnect handling, audio, accessibility, or release signing. A successful CI build confirms compilation and APK packaging; it does not prove runtime behavior on every Android phone. Treat this as a playable development build, not a production release.
