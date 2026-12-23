@@ -22,6 +22,7 @@ import java.util.Random;
  */
 public class ZombieGameView extends View {
     private static final int W=960,H=540;
+    private static final int WORLD_W=1920,WORLD_H=1080;
     private static final int BG=0xff080e13, PANEL=0xff111d23, PANEL2=0xff1a2b30;
     private static final int ACID=0xffc7e36b, GOLD=0xffffbd69, TEXT=0xffe9efdf;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -39,7 +40,8 @@ public class ZombieGameView extends View {
     private static final String[] HERO_DESC={"QUICK HANDS","HEAVY HITTER","FIELD SUPPORT"};
     private static final int[] HERO_COLOR={0xffe7b66f,0xffcf7966,0xff80c7ad};
     private int selectedHero;
-    private float px=480,py=280,mx,my;
+    private float px=960,py=540,mx,my;
+    private float cameraX=480,cameraY=270;
     private int hp=100,ammo=18,kills,score,wave=1,best;
     private int combo,comboBest;
     private long comboAt,lastFrame,lastSpawn,lastShot,lastDamage,lastDash,lastReload,lastMedic;
@@ -125,7 +127,7 @@ public class ZombieGameView extends View {
 
     private void drawBackdrop(Canvas c){
         c.drawColor(BG);
-        if(sprites!=null)sprites.drawMap(c,worldTime);
+        if(sprites!=null)sprites.drawMap(c,worldTime,cameraX,cameraY);
         p.setColor(0xff253a36);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.5f);
         c.drawRoundRect(12,58,948,526,18,18,p);p.setStyle(Paint.Style.FILL);
         // Faint night haze adds depth without masking floor or actors.
@@ -189,10 +191,12 @@ public class ZombieGameView extends View {
         lastFrame=now;
         float speed=selectedHero==0?255:selectedHero==1?178:218;
         if(now<dashUntil)speed*=2.35f;
-        float nextX=clamp(px+mx*speed*dt,30,930);
-        float nextY=clamp(py+my*speed*dt,96,488);
+        float nextX=clamp(px+mx*speed*dt,30,WORLD_W-30);
+        float nextY=clamp(py+my*speed*dt,96,WORLD_H-72);
         if(!worldBlocked(nextX,py,15f))px=nextX;
         if(!worldBlocked(px,nextY,15f))py=nextY;
+        cameraX=clamp(px-W/2f,0,WORLD_W-W);
+        cameraY=clamp(py-H/2f,0,WORLD_H-H);
         if(selectedHero==2&&now-lastMedic>7000&&hp<100){hp=Math.min(100,hp+2);lastMedic=now;showToast("MEDIC PASSIVE +2");}
         if(fireHeld&&!reloading&&now-lastShot>(selectedHero==0?175:selectedHero==1?285:235)){
             if(ammo>0){shoot();ammo--;lastShot=now;}
@@ -221,8 +225,8 @@ public class ZombieGameView extends View {
 
     private void spawnEnemy(){
         int side=rng.nextInt(4);
-        float x=side==0?24:side==1?936:rng.nextInt(W);
-        float y=side==2?75:side==3?510:80+rng.nextInt(425);
+        float x=side==0?24:side==1?WORLD_W-24:rng.nextInt(WORLD_W);
+        float y=side==2?75:side==3?WORLD_H-32:80+rng.nextInt(WORLD_H-160);
         float roll=rng.nextFloat();
         int type=roll<.06f?3:roll<Math.min(.24f,.12f+wave*.015f)?2:
                  roll<Math.min(.48f,.28f+wave*.02f)?1:0;
@@ -231,8 +235,8 @@ public class ZombieGameView extends View {
     }
     private void spawnBoss(){
         int side=rng.nextInt(4);
-        float x=side==0?35:side==1?925:rng.nextInt(W);
-        float y=side==2?82:side==3?505:90+rng.nextInt(400);
+        float x=side==0?35:side==1?WORLD_W-35:rng.nextInt(WORLD_W);
+        float y=side==2?82:side==3?WORLD_H-35:90+rng.nextInt(WORLD_H-180);
         enemies.add(new Enemy(x,y,4,wave));
     }
 
@@ -275,7 +279,7 @@ public class ZombieGameView extends View {
                     break;
                 }
             }
-            if(hit||b.life<=0||b.x<0||b.x>W||b.y<0||b.y>H)it.remove();
+            if(hit||b.life<=0||b.x<0||b.x>WORLD_W||b.y<0||b.y>WORLD_H)it.remove();
         }
     }
 
@@ -322,7 +326,7 @@ public class ZombieGameView extends View {
                 burst(px,py,7,0xff9ce867);sound(6);
                 it.remove();
                 if(hp<=0)finishRun();
-            }else if(shot.life<=0||shot.x<0||shot.x>W||shot.y<0||shot.y>H){
+            }else if(shot.life<=0||shot.x<0||shot.x>WORLD_W||shot.y<0||shot.y>WORLD_H){
                 it.remove();
             }
         }
@@ -353,15 +357,22 @@ public class ZombieGameView extends View {
     }
 
     private void drawWorldActors(Canvas c){
-        // Floor hazard markings.
-        p.setColor(0x223b5545);p.setStrokeWidth(2);
-        for(int i=0;i<8;i++){float x=(i*131+worldTime*18)%W;c.drawLine(x,510,x+32,510,p);}
-        for(Particle a:particles){p.setColor(a.color);p.setAlpha((int)(255*Math.max(0,a.life/a.max)));c.drawCircle(a.x,a.y,a.size,p);}p.setAlpha(255);
+        c.save();
+        c.translate(-cameraX,-cameraY);
+        for(Particle a:particles){
+            p.setColor(a.color);p.setAlpha((int)(255*Math.max(0,a.life/a.max)));
+            c.drawCircle(a.x,a.y,a.size,p);
+        }
+        p.setAlpha(255);
         for(Pickup d:pickups){
             int col=d.type==0?0xff80c7ad:GOLD;
             circle(c,d.x,d.y,13,col);text(c,d.type==0?"+":"A",d.x,d.y+5,14,0xff142126,true);
         }
-        for(Bullet b:bullets){circle(c,b.x,b.y,5,GOLD);circle(c,b.x,b.y,2,Color.WHITE);}
+        for(Bullet b:bullets){
+            p.setColor(0x99ffbd69);p.setStrokeWidth(3);
+            c.drawLine(b.x-b.vx*.035f,b.y-b.vy*.035f,b.x,b.y,p);
+            circle(c,b.x,b.y,4,GOLD);circle(c,b.x,b.y,2,Color.WHITE);
+        }
         for(EnemyProjectile shot:enemyShots){
             p.setColor(0x889ce867);p.setStrokeWidth(8);
             c.drawLine(shot.x-shot.vx*.045f,shot.y-shot.vy*.045f,shot.x,shot.y,p);
@@ -375,6 +386,7 @@ public class ZombieGameView extends View {
             c.drawCircle(ax,ay,9,p);c.drawLine(ax-14,ay,ax+14,ay,p);c.drawLine(ax,ay-14,ax,ay+14,p);
             p.setStyle(Paint.Style.FILL);
         }
+        c.restore();
         drawControls(c);
         if(SystemClock.uptimeMillis()<damageFlash){p.setColor(0x44ff382f);c.drawRect(0,0,W,H,p);}
     }
@@ -473,15 +485,16 @@ public class ZombieGameView extends View {
         p.setTypeface(Typeface.create("sans-serif-condensed",bold?Typeface.BOLD:Typeface.NORMAL));c.drawText(s,x,y,p);
     }
     private boolean worldBlocked(float x,float y,float radius){
-        // Collision boxes match the visible cargo stacks and industrial drums in SpriteBank.
-        if(inside(x,y,96-radius,166-radius,172+radius,230+radius))return true;
-        if(inside(x,y,151-radius,188-radius,212+radius,246+radius))return true;
-        if(inside(x,y,735-radius,138-radius,814+radius,211+radius))return true;
-        if(inside(x,y,795-radius,184-radius,856+radius,246+radius))return true;
-        if(inside(x,y,245-radius,423-radius,333+radius,480+radius))return true;
-        if(inside(x,y,629-radius,409-radius,708+radius,475+radius))return true;
-        if(dist(x,y,332,170)<19+radius||dist(x,y,365,178)<19+radius||
-           dist(x,y,690,352)<19+radius||dist(x,y,724,362)<19+radius)return true;
+        // The depot layout repeats in four sectors of the connected 2x2 map.
+        float lx=x%960f,ly=y%540f;
+        if(inside(lx,ly,96-radius,166-radius,172+radius,230+radius))return true;
+        if(inside(lx,ly,151-radius,188-radius,212+radius,246+radius))return true;
+        if(inside(lx,ly,735-radius,138-radius,814+radius,211+radius))return true;
+        if(inside(lx,ly,795-radius,184-radius,856+radius,246+radius))return true;
+        if(inside(lx,ly,245-radius,423-radius,333+radius,480+radius))return true;
+        if(inside(lx,ly,629-radius,409-radius,708+radius,475+radius))return true;
+        if(dist(lx,ly,332,170)<19+radius||dist(lx,ly,365,178)<19+radius||
+           dist(lx,ly,690,352)<19+radius||dist(lx,ly,724,362)<19+radius)return true;
         return false;
     }
 
@@ -569,7 +582,7 @@ public class ZombieGameView extends View {
 
     private void resetRun(){
         enemies.clear();bullets.clear();enemyShots.clear();particles.clear();pickups.clear();
-        px=480;py=280;hp=100;ammo=18;kills=score=0;wave=1;combo=comboBest=waveKills=0;
+        px=WORLD_W/2f;py=WORLD_H/2f;cameraX=px-W/2f;cameraY=py-H/2f;hp=100;ammo=18;kills=score=0;wave=1;combo=comboBest=waveKills=0;
         bossSpawned=false;dead=paused=false;saved=false;reloading=false;fireHeld=false;
         joyId=fireId=aimId=-1;mx=my=0;manualAim=false;aimX=1f;aimY=0f;
     }
