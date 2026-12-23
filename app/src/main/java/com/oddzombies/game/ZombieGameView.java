@@ -397,8 +397,8 @@ public class ZombieGameView extends View {
         boolean attacking=now<e.attackUntil;
         if(sprites!=null)sprites.drawZombie(c,e.x,e.y,attacking,e.type,angle,now);
         if(e.type!=0){
-            float width=e.type==2?88:52;
-            float top=e.y-(e.type==2?68:48);
+            float width=e.type==4?104:e.type==2?88:e.type==3?64:52;
+            float top=e.y-(e.type==4?82:e.type==2?68:e.type==3?58:48);
             box(c,e.x-width/2,top,width,5,0xff27332e,0xff27332e);
             box(c,e.x-width/2,top,width*Math.max(0,e.hp/e.maxHp),5,
                     e.type==2?0xffff8b55:ACID,e.type==2?0xffff8b55:ACID);
