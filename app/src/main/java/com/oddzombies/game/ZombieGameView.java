@@ -436,7 +436,7 @@ public class ZombieGameView extends View {
     }
 
     private Bitmap loadSprite(String path){
-        try(java.io.InputStream in=getAssets().open(path)){
+        try(java.io.InputStream in=getContext().getAssets().open(path)){
             BitmapFactory.Options opts=new BitmapFactory.Options();opts.inScaled=false;
             return BitmapFactory.decodeStream(in,null,opts);
         }catch(Exception ex){return null;}
