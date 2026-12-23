@@ -50,7 +50,7 @@ public class ZombieGameView extends View {
     private boolean remoteVisible;
     private volatile String networkStatus="LOCAL PLAY • READY";
     private boolean saved;
-    private float worldTime;
+    private float worldTime;\n    private float viewScale=1f,viewOffsetX,viewOffsetY;
     private int waveKills;
     private int waveGoal=12;
     private boolean bossSpawned;
@@ -107,8 +107,10 @@ public class ZombieGameView extends View {
 
     @Override protected void onDraw(Canvas raw){
         super.onDraw(raw);
-        float sx=getWidth()/(float)W,sy=getHeight()/(float)H;
-        raw.save();raw.scale(sx,sy);
+        viewScale=Math.min(getWidth()/(float)W,getHeight()/(float)H);
+        viewOffsetX=(getWidth()-W*viewScale)/2f;
+        viewOffsetY=(getHeight()-H*viewScale)/2f;
+        raw.save();raw.translate(viewOffsetX,viewOffsetY);raw.scale(viewScale,viewScale);
         worldTime=SystemClock.uptimeMillis()/1000f;
         drawBackdrop(raw);
         if(!started)drawMenu(raw);
@@ -425,7 +427,7 @@ public class ZombieGameView extends View {
 
     @Override public boolean onTouchEvent(MotionEvent e){
         int action=e.getActionMasked(),index=e.getActionIndex();
-        float x=e.getX(index)*W/Math.max(1,getWidth()),y=e.getY(index)*H/Math.max(1,getHeight());
+        float x=(e.getX(index)-viewOffsetX)/Math.max(.001f,viewScale),y=(e.getY(index)-viewOffsetY)/Math.max(.001f,viewScale);
         if(!started){
             if(action==MotionEvent.ACTION_DOWN){
                 if(y>280&&y<390){int pick=(int)((x-183)/205);if(pick>=0&&pick<3)selectedHero=pick;}
@@ -476,7 +478,7 @@ public class ZombieGameView extends View {
     }
 
     private void setJoystick(MotionEvent e,int index){
-        float x=e.getX(index)*W/Math.max(1,getWidth()),y=e.getY(index)*H/Math.max(1,getHeight());
+        float x=(e.getX(index)-viewOffsetX)/Math.max(.001f,viewScale),y=(e.getY(index)-viewOffsetY)/Math.max(.001f,viewScale);
         mx=clamp((x-112)/62f,-1,1);my=clamp((y-455)/62f,-1,1);
         float d=(float)Math.hypot(mx,my);if(d>1){mx/=d;my/=d;}
     }
