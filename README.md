@@ -13,13 +13,15 @@ ODD ZOMBIES is an offline, landscape, top-down survival shooter set in the quara
 
 ## Current implementation in the rebuild branch
 
-- Kenney Topdown Shooter character atlas wired into the Android Canvas renderer for Scout, Tank and Medic.
-- OpenGameArt CC0 zombie movement sequence (17 frames) and attack sequence (9 frames) wired into timed frame playback.
-- Kenney 64x64 tile assets loaded from Android assets and drawn as a textured depot floor.
+- Scout: Hormelz CC0 2DHD character with 8-direction walk and ready-idle sprite sheets; direction mapping and frame playback are integrated.
+- Tank and Medic: Kenney Topdown Shooter character atlas variants with distinct idle, weapon and reload poses. Full directional animation for these two survivors remains outstanding.
+- Zombie: Riley Gombart CC0 movement sequence (17 frames) and attack sequence (9 frames) wired into timed animation playback.
+- World: Kenney 64x64 tile assets loaded from Android assets and drawn as a textured depot floor.
 - Depot dressing: crates, barrels, fences, grates, hazard markings, lamps and a toxic spill lighting cue.
 - Existing survival loop retained as a development base: movement, nearest-target firing, ammo/reload, dash, pickups, health, waves, score and local best score.
+- Experimental LAN play has been removed; the selected release scope is strictly offline single-player.
 
-This is an early art-integration milestone, not a completed game. The current survivor atlas provides a small set of weapon/idle/reload poses; it is not yet a full 8-direction animation set. The animated zombie pack currently supplies one infected design with walk and attack frames; distinct enemy classes and boss-specific animations remain to be produced.
+This is an early art-integration milestone, not a completed game. The current animated Scout asset is not yet a full weapon-specific combat set; distinct enemy classes, a Warden-specific boss art set, and complete survivor combat animations remain to be produced.
 
 ## Build
 
@@ -27,17 +29,17 @@ This is an early art-integration milestone, not a completed game. The current su
 - Minimum Android 6.0 / API 23; compile / target SDK 35.
 - Java 17, Android Gradle Plugin 8.7.3.
 - Build: `gradle --no-daemon :app:assembleDebug`.
-- GitHub Actions builds the debug APK, checks the package file and computes SHA-256.
+- GitHub Actions builds the debug APK, verifies packaged game assets, and computes SHA-256.
 
 ## Asset provenance
 
-See [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md) for asset origins and licenses. The imported Kenney Topdown (Shooter) pack and Riley Gombart's animated top-down zombie are identified as CC0 sources. A public repository without an explicit license is not treated as reusable code.
+See [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md) for asset origins and licenses. The imported Kenney Topdown Shooter pack, Riley Gombart's animated zombie, and Hormelz's 8-direction character are identified as CC0 sources. A public repository without an explicit license is not treated as reusable code.
 
 ## Outstanding before final release
 
-- Full Greyline Depot tilemap with authored collision and camera follow.
+- Full Greyline Depot tilemap with authored collision, occlusion layers and camera follow.
 - Right-hand drag aim; the current combat aim still assists toward the nearest enemy.
-- Complete independent survivor animations and distinct enemy classes (Runner, Brute, Spitter) plus Warden boss art/behaviors.
+- Full directional movement/combat animations for Tank and Medic, weapon-specific Scout shooting/reload, and distinct enemy classes (Runner, Brute, Spitter) plus Warden boss art/behaviors.
 - Weapon variety, muzzle flash/projectile/hit/death effects, original audio and settings.
 - Full five-shift campaign, progression, persistence review and balancing.
 - Automated game logic tests, APK install/launch and 20-minute real-device playtest, performance measurements, crash review and release signing.
