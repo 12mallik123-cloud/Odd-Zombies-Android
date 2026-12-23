@@ -35,6 +35,12 @@ public class ZombieGameView extends View {
     private long lastDamage, lastShot, lastSpawn;
     private long dashUntil, lastDash;
     private float hitFlash;
+    private final LocalMultiplayer multiplayer;
+    private volatile String networkStatus = "LOCAL MULTIPLAYER • BETA";
+    private volatile float remotePlayerX = -100, remotePlayerY = -100;
+    private volatile int remotePlayerHp = 100;
+    private volatile boolean remotePlayerVisible;
+    private boolean networkMode;
 
     private static class Enemy {
         float x, y, radius, speed, hp, maxHp;
@@ -56,6 +62,10 @@ public class ZombieGameView extends View {
         setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         setFocusable(true);
         bestScore = context.getSharedPreferences("odd_zombies", Context.MODE_PRIVATE).getInt("best_score", 0);
+        multiplayer = new LocalMultiplayer(new LocalMultiplayer.Listener(){
+            @Override public void onStatus(String status){networkStatus=status;if(status.startsWith("CONNECTED")){networkMode=true;if(!started){started=true;lastFrame=System.currentTimeMillis();lastSpawn=lastFrame;}}invalidate();}
+            @Override public void onRemotePlayer(float x,float y,int remoteHp,boolean visible){remotePlayerX=x;remotePlayerY=y;remotePlayerHp=remoteHp;remotePlayerVisible=visible;invalidate();}
+        });
     }
 
     @Override protected void onDraw(Canvas raw) {
@@ -99,10 +109,14 @@ public class ZombieGameView extends View {
             text(c,HEROES[i],x+87,350,18,0xffedf0df,true);
             text(c,i==0?"FAST":i==1?"TOUGH":"BALANCED",x+87,370,11,0xffaeb9a5,false);
         }
-        box(c,350,420,260,66,0xff354a38,0xffbce36f);
-        text(c,"START SURVIVAL",480,462,22,0xffe9f1dc,true);
-        text(c,"BEST SCORE  "+bestScore,480,405,14,0xffe9c77f,true);
-        text(c,"OFFLINE • SURVIVE THE WAVES",480,510,13,0xff81918b,false);
+        box(c,350,397,260,54,0xff354a38,0xffbce36f);
+        text(c,"START OFFLINE",480,432,21,0xffe9f1dc,true);
+        box(c,205,466,240,48,0xff273d3b,0xff7d9a86);
+        text(c,"HOST HOTSPOT",325,497,17,0xffd9e4d1,true);
+        box(c,515,466,240,48,0xff273d3b,0xff7d9a86);
+        text(c,"JOIN GAME",635,497,17,0xffd9e4d1,true);
+        text(c,"BEST SCORE  "+bestScore,480,385,14,0xffe9c77f,true);
+        text(c,networkStatus,480,532,11,0xffa8c66c,false);
     }
 
     private void update() {
@@ -113,6 +127,7 @@ public class ZombieGameView extends View {
         if(now<dashUntil)speed*=2.3f;
         playerX=clamp(playerX+moveX*speed*dt,28,932);
         playerY=clamp(playerY+moveY*speed*dt,78,505);
+        multiplayer.updateLocal(playerX,playerY,hp);
 
         if(hero==2 && now-lastMedicRegen>8000 && hp<100){hp=Math.min(100,hp+3);lastMedicRegen=now;}
         if(now-lastSpawn>Math.max(330,1250-wave*55)){
@@ -180,6 +195,7 @@ public class ZombieGameView extends View {
         }
         circle(c,playerX,playerY,18,HERO_COLORS[hero]);
         circle(c,playerX-6,playerY-4,3,0xff152026);circle(c,playerX+6,playerY-4,3,0xff152026);
+        if(remotePlayerVisible){circle(c,remotePlayerX,remotePlayerY,20,0xff78bce0);circle(c,remotePlayerX-6,remotePlayerY-4,3,0xff14202b);circle(c,remotePlayerX+6,remotePlayerY-4,3,0xff14202b);text(c,"ALLY",remotePlayerX,remotePlayerY-29,11,0xffa9dfff,true);}
         if(hitFlash>0){paint.setColor(0x55ff4038);c.drawRect(0,0,W,H,paint);}
         drawControls(c);
     }
@@ -233,7 +249,9 @@ public class ZombieGameView extends View {
         if(!started){
             if(action==MotionEvent.ACTION_DOWN){
                 if(y>250&&y<400){int pick=(int)((x-190)/205);if(pick>=0&&pick<3)hero=pick;}
-                if(y>405&&x>300&&x<660){started=true;lastFrame=System.currentTimeMillis();lastSpawn=lastFrame;}
+                if(y>390&&y<455&&x>300&&x<660){networkMode=false;started=true;lastFrame=System.currentTimeMillis();lastSpawn=lastFrame;}
+                if(y>460&&x>190&&x<460){networkStatus="STARTING HOTSPOT HOST…";multiplayer.startHost();networkMode=true;started=true;lastFrame=System.currentTimeMillis();lastSpawn=lastFrame;}
+                if(y>460&&x>500&&x<770){networkStatus="SEARCHING FOR HOST…";multiplayer.discoverAndJoin();}
                 invalidate();return true;
             }
             return true;
@@ -279,8 +297,10 @@ public class ZombieGameView extends View {
         float d=(float)Math.hypot(moveX,moveY);if(d>1){moveX/=d;moveY/=d;}
     }
 
+    @Override protected void onDetachedFromWindow(){super.onDetachedFromWindow();multiplayer.close();}
+
     private void resetGame(){
-        enemies.clear();bullets.clear();playerX=480;playerY=280;hp=100;kills=0;score=0;wave=1;ammo=12;
+        enemies.clear();bullets.clear();playerX=480;playerY=280;hp=100;kills=0;score=0;wave=1;ammo=12;remotePlayerVisible=false;
         dead=false;savedRun=false;firing=false;joystickPointer=firePointer=-1;moveX=moveY=0;lastMedicRegen=System.currentTimeMillis();lastFrame=System.currentTimeMillis();lastSpawn=lastFrame;
     }
 }
