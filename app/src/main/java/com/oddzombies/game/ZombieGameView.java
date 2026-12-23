@@ -3,6 +3,8 @@ package com.oddzombies.game;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -25,6 +27,7 @@ public class ZombieGameView extends View {
     private static final int BG=0xff080e13, PANEL=0xff111d23, PANEL2=0xff1a2b30;
     private static final int ACID=0xffc7e36b, GOLD=0xffffbd69, TEXT=0xffe9efdf;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private Bitmap playerSprite, playerHoldSprite, enemySprite, floorTile;
     private final Random rng=new Random();
     private final ArrayList<Enemy> enemies=new ArrayList<>();
     private final ArrayList<Bullet> bullets=new ArrayList<>();
@@ -90,6 +93,10 @@ public class ZombieGameView extends View {
         setFocusable(true);
         prefs=c.getSharedPreferences("odd_zombies",Context.MODE_PRIVATE);
         best=prefs.getInt("best_score",0);
+        playerSprite=loadSprite("kenney/player.png");
+        playerHoldSprite=loadSprite("kenney/player_hold.png");
+        enemySprite=loadSprite("kenney/enemy.png");
+        floorTile=loadSprite("kenney/tile.png");
         ToneGenerator tg=null;
         try{tg=new ToneGenerator(AudioManager.STREAM_MUSIC,45);}catch(Exception ignored){}
         tones=tg;
@@ -128,24 +135,36 @@ public class ZombieGameView extends View {
 
     private void drawBackdrop(Canvas c){
         c.drawColor(BG);
-        p.setStyle(Paint.Style.FILL);
-        for(int i=0;i<26;i++){
-            float x=(i*173+31)%W;
-            float y=(i*97+19)%H;
-            p.setColor(i%3==0?0x332b493a:0x222c3d40);
-            c.drawCircle(x,y,1.4f+(i%3),p);
+        if(floorTile!=null){
+            p.setAlpha(255);p.setFilterBitmap(false);
+            for(int y=0;y<H;y+=48){
+                for(int x=0;x<W;x+=48){
+                    c.drawBitmap(floorTile,null,new RectF(x,y,x+48,y+48),p);
+                }
+            }
+            p.setColor(0xb9081118);p.setStyle(Paint.Style.FILL);c.drawRect(0,0,W,H,p);
         }
-        p.setColor(0xff142329);p.setStrokeWidth(1);
-        for(int x=0;x<W;x+=48)c.drawLine(x,0,x,H,p);
-        for(int y=0;y<H;y+=48)c.drawLine(0,y,W,y,p);
-        p.setColor(0xff253a36);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.5f);
+        // Industrial floor seams and restrained hazard markings sit above the tile texture.
+        p.setColor(0x33445a56);p.setStrokeWidth(1.2f);
+        for(int x=0;x<W;x+=96)c.drawLine(x,0,x,H,p);
+        for(int y=0;y<H;y+=96)c.drawLine(0,y,W,y,p);
+        p.setColor(0x44566b58);p.setStrokeWidth(3);
+        c.drawLine(28,82,210,82,p);c.drawLine(750,82,930,82,p);
+        c.drawLine(28,500,230,500,p);c.drawLine(730,500,930,500,p);
+        // Props: loading crates, barriers, generator housing and warning lamps.
+        drawProp(c,78,142,72,54,0xff39464a,0xff82908a);
+        drawProp(c,160,142,46,46,0xff554b3c,0xffa58a62);
+        drawProp(c,810,145,88,58,0xff303d43,0xff71858a);
+        drawProp(c,860,230,42,68,0xff4a493d,0xffb18a4f);
+        drawProp(c,110,360,62,46,0xff4b493d,0xff9c875e);
+        drawProp(c,760,350,72,54,0xff39464a,0xff82908a);
+        for(int i=0;i<4;i++){
+            float pulse=.55f+.45f*(float)Math.sin(worldTime*2+i);
+            p.setColor((int)(pulse*65)<<24|0xffffbd69);
+            c.drawCircle(45+i*285,95,4,p);
+        }
+        p.setColor(0xff263b36);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.5f);
         c.drawRoundRect(12,58,948,526,18,18,p);p.setStyle(Paint.Style.FILL);
-        // Subtle warning lights establish the game's toxic-night visual language.
-        for(int i=0;i<5;i++){
-            float pulse=.5f+.5f*(float)Math.sin(worldTime*2+i);
-            p.setColor((int)(pulse*35)<<24|0xffc7e36b);
-            c.drawCircle(34+i*220,72,3,p);
-        }
     }
 
     private void drawMenu(Canvas c){
@@ -178,11 +197,13 @@ public class ZombieGameView extends View {
     }
 
     private void drawHero(Canvas c,float x,float y,int hero){
-        int color=HERO_COLOR[hero];
-        circle(c,x,y,18,color);
-        circle(c,x-6,y-3,3,0xff172126);circle(c,x+6,y-3,3,0xff172126);
-        if(hero==1){box(c,x-24,y-17,48,7,0xff9c6557,0xff9c6557);}
-        if(hero==2){circle(c,x,y+22,5,0xffd9f0df);}
+        Bitmap sprite=(fireHeld&&playerHoldSprite!=null)?playerHoldSprite:playerSprite;
+        if(sprite==null){circle(c,x,y,18,HERO_COLOR[hero]);return;}
+        float scale=hero==1?1.16f:hero==2?1.04f:1f;
+        float angle=(float)Math.toDegrees(Math.atan2(my,mx));
+        drawSprite(c,sprite,x,y,42*scale,54*scale,angle);
+        if(hero==1){p.setColor(0xffd58d66);p.setStrokeWidth(3);c.drawLine(x-11,y-18,x+11,y-18,p);}
+        if(hero==2){p.setColor(0xff80c7ad);c.drawCircle(x+16,y-16,3,p);}
     }
 
     private void startRun(){
@@ -337,11 +358,11 @@ public class ZombieGameView extends View {
     }
 
     private void drawEnemy(Canvas c,Enemy e){
-        int body=e.type==2?0xff754d49:e.type==1?0xff77864c:0xff4f7958;
-        float bob=(float)Math.sin(e.phase)*2;
-        circle(c,e.x,e.y+bob,e.r,body);
-        circle(c,e.x-e.r*.32f,e.y-4,3.5f,0xffd9ed83);circle(c,e.x+e.r*.32f,e.y-4,3.5f,0xffd9ed83);
-        p.setColor(0xff18251f);p.setStrokeWidth(3);c.drawLine(e.x-5,e.y+8,e.x+5,e.y+8,p);
+        float bob=(float)Math.sin(e.phase)*1.8f;
+        float angle=(float)Math.toDegrees(Math.atan2(py-e.y,px-e.x));
+        float scale=e.type==2?1.65f:e.type==1?1.12f:1f;
+        if(enemySprite!=null)drawSprite(c,enemySprite,e.x,e.y+bob,38*scale,48*scale,angle);
+        else circle(c,e.x,e.y,e.r,0xff4f7958);
         if(e.type!=0){
             box(c,e.x-e.r,e.y-e.r-12,e.r*2,5,0xff27332e,0xff27332e);
             box(c,e.x-e.r,e.y-e.r-12,e.r*2*Math.max(0,e.hp/e.maxHp),5,e.type==2?0xffff8b55:ACID,e.type==2?0xffff8b55:ACID);
@@ -412,6 +433,28 @@ public class ZombieGameView extends View {
                 tone==6?ToneGenerator.TONE_PROP_NACK:ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK;
             tones.startTone(t,65);
         }catch(Exception ignored){}
+    }
+
+    private Bitmap loadSprite(String path){
+        try(java.io.InputStream in=getAssets().open(path)){
+            BitmapFactory.Options opts=new BitmapFactory.Options();opts.inScaled=false;
+            return BitmapFactory.decodeStream(in,null,opts);
+        }catch(Exception ex){return null;}
+    }
+    private void drawSprite(Canvas c,Bitmap bitmap,float x,float y,float width,float height,float angle){
+        if(bitmap==null)return;
+        c.save();c.rotate(angle,x,y);
+        p.setAlpha(255);p.setFilterBitmap(true);
+        RectF dst=new RectF(x-width/2f,y-height/2f,x+width/2f,y+height/2f);
+        c.drawBitmap(bitmap,null,dst,p);
+        c.restore();
+    }
+    private void drawProp(Canvas c,float x,float y,float w,float h,int fill,int edge){
+        p.setStyle(Paint.Style.FILL);p.setColor(0x55000000);c.drawRoundRect(x+4,y+5,x+w+4,y+h+5,5,5,p);
+        p.setColor(fill);c.drawRoundRect(x,y,x+w,y+h,5,5,p);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(edge);c.drawRoundRect(x,y,x+w,y+h,5,5,p);
+        p.setColor(0x668c9a8e);c.drawLine(x+6,y+7,x+w-6,y+h-7,p);c.drawLine(x+w-6,y+7,x+6,y+h-7,p);
+        p.setStyle(Paint.Style.FILL);
     }
 
     private void box(Canvas c,float x,float y,float w,float h,int fill,int stroke){
