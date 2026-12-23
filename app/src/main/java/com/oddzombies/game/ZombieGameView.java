@@ -47,6 +47,9 @@ public class ZombieGameView extends View {
     private int joyId=-1,fireId=-1;
     private boolean saved;
     private boolean started,dead,paused,fireHeld,reloading;
+    private int aimId=-1;
+    private boolean manualAim;
+    private float aimX=1f,aimY=0f;
     private float worldTime;
     private float viewScale=1f,viewOffsetX,viewOffsetY;
     private int waveKills;
@@ -155,6 +158,7 @@ public class ZombieGameView extends View {
     }
 
     private float aimAngle(){
+        if(manualAim)return (float)Math.toDegrees(Math.atan2(aimY,aimX));
         Enemy target=null;float nearest=Float.MAX_VALUE;
         for(Enemy e:enemies){float d=dist(px,py,e.x,e.y);if(d<nearest){nearest=d;target=e;}}
         if(target!=null)return (float)Math.toDegrees(Math.atan2(target.y-py,target.x-px));
@@ -227,7 +231,8 @@ public class ZombieGameView extends View {
     private void shoot(){
         Enemy target=null;float nearest=Float.MAX_VALUE;
         for(Enemy e:enemies){float d=dist(px,py,e.x,e.y);if(d<nearest){nearest=d;target=e;}}
-        float dx=target==null?1:target.x-px,dy=target==null?0:target.y-py;
+        float dx=manualAim?aimX:(target==null?1:target.x-px);
+        float dy=manualAim?aimY:(target==null?0:target.y-py);
         float d=Math.max(1,(float)Math.hypot(dx,dy));
         float spread=(rng.nextFloat()-.5f)*(selectedHero==1?.12f:.045f);
         float vx=dx/d,vy=dy/d;
@@ -321,6 +326,12 @@ public class ZombieGameView extends View {
         for(Bullet b:bullets){circle(c,b.x,b.y,5,GOLD);circle(c,b.x,b.y,2,Color.WHITE);}
         for(Enemy e:enemies)drawEnemy(c,e);
         drawPlayerSprite(c);
+        if(manualAim){
+            float ax=px+aimX*118f,ay=py+aimY*118f;
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0xbff4c77b);
+            c.drawCircle(ax,ay,9,p);c.drawLine(ax-14,ay,ax+14,ay,p);c.drawLine(ax,ay-14,ax,ay+14,p);
+            p.setStyle(Paint.Style.FILL);
+        }
         drawControls(c);
         if(SystemClock.uptimeMillis()<damageFlash){p.setColor(0x44ff382f);c.drawRect(0,0,W,H,p);}
     }
@@ -472,20 +483,28 @@ public class ZombieGameView extends View {
                 long now=SystemClock.uptimeMillis();
                 if(now-lastDash>1900){dashUntil=now+260;lastDash=now;burst(px,py,9,ACID);sound(3);}
             }else if(x>450&&x<585&&y>420){beginReload();}
+            else if(x>390&&y<390){aimId=id;setAim(x,y);}
             return true;
         }
         if(action==MotionEvent.ACTION_MOVE){
             if(joyId!=-1){int j=e.findPointerIndex(joyId);if(j>=0)setJoystick(e,j);}
+            if(aimId!=-1){int a=e.findPointerIndex(aimId);if(a>=0){float ax=(e.getX(a)-viewOffsetX)/Math.max(.001f,viewScale),ay=(e.getY(a)-viewOffsetY)/Math.max(.001f,viewScale);setAim(ax,ay);}}
             return true;
         }
         if(action==MotionEvent.ACTION_POINTER_UP||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
-            if(action==MotionEvent.ACTION_CANCEL){joyId=fireId=-1;mx=my=0;fireHeld=false;return true;}
+            if(action==MotionEvent.ACTION_CANCEL){joyId=fireId=aimId=-1;mx=my=0;fireHeld=false;return true;}
             int id=e.getPointerId(index);
             if(id==joyId){joyId=-1;mx=my=0;}
             if(id==fireId){fireId=-1;fireHeld=false;}
+            if(id==aimId){aimId=-1;}
             return true;
         }
         return true;
+    }
+
+    private void setAim(float x,float y){
+        float dx=x-px,dy=y-py,d=(float)Math.hypot(dx,dy);
+        if(d>12f){aimX=dx/d;aimY=dy/d;manualAim=true;}
     }
 
     private void setJoystick(MotionEvent e,int index){
@@ -497,7 +516,7 @@ public class ZombieGameView extends View {
         if(!started)return false;
         if(dead){started=false;dead=false;}
         else paused=!paused;
-        fireHeld=false;mx=my=0;lastFrame=SystemClock.uptimeMillis();invalidate();
+        fireHeld=false;aimId=-1;mx=my=0;lastFrame=SystemClock.uptimeMillis();invalidate();
         return true;
     }
 
@@ -505,7 +524,7 @@ public class ZombieGameView extends View {
         enemies.clear();bullets.clear();particles.clear();pickups.clear();
         px=480;py=280;hp=100;ammo=18;kills=score=0;wave=1;combo=comboBest=waveKills=0;
         bossSpawned=false;dead=paused=false;saved=false;reloading=false;fireHeld=false;
-        joyId=fireId=-1;mx=my=0;
+        joyId=fireId=aimId=-1;mx=my=0;manualAim=false;aimX=1f;aimY=0f;
     }
     @Override protected void onDetachedFromWindow(){
         super.onDetachedFromWindow();if(tones!=null)tones.release();setKeepScreenOn(false);
