@@ -50,7 +50,8 @@ public class ZombieGameView extends View {
     private boolean remoteVisible;
     private volatile String networkStatus="LOCAL PLAY • READY";
     private boolean saved;
-    private float worldTime;\n    private float viewScale=1f,viewOffsetX,viewOffsetY;
+    private float worldTime;
+    private float viewScale=1f,viewOffsetX,viewOffsetY;
     private int waveKills;
     private int waveGoal=12;
     private boolean bossSpawned;
@@ -488,7 +489,9 @@ public class ZombieGameView extends View {
         else paused=!paused;
         fireHeld=false;mx=my=0;lastFrame=SystemClock.uptimeMillis();invalidate();
         return true;
-    }\n\n    private void resetRun(){
+    }
+
+    private void resetRun(){
         enemies.clear();bullets.clear();particles.clear();pickups.clear();
         px=480;py=280;hp=100;ammo=18;kills=score=0;wave=1;combo=comboBest=waveKills=0;
         bossSpawned=false;dead=paused=false;saved=false;reloading=false;fireHeld=false;
