@@ -480,7 +480,13 @@ public class ZombieGameView extends View {
         mx=clamp((x-112)/62f,-1,1);my=clamp((y-455)/62f,-1,1);
         float d=(float)Math.hypot(mx,my);if(d>1){mx/=d;my/=d;}
     }
-    public void pauseFromSystemBack(){if(started&&!dead){paused=true;fireHeld=false;mx=my=0;invalidate();}}\n\n    private void resetRun(){
+    public boolean handleBackPressed(){
+        if(!started)return false;
+        if(dead){started=false;dead=false;networkMode=false;multiplayer.disconnect();}
+        else paused=!paused;
+        fireHeld=false;mx=my=0;lastFrame=SystemClock.uptimeMillis();invalidate();
+        return true;
+    }\n\n    private void resetRun(){
         enemies.clear();bullets.clear();particles.clear();pickups.clear();
         px=480;py=280;hp=100;ammo=18;kills=score=0;wave=1;combo=comboBest=waveKills=0;
         bossSpawned=false;dead=paused=false;saved=false;reloading=false;fireHeld=false;
