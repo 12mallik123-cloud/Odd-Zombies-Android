@@ -2,43 +2,50 @@
 
 **Brand promise:** One more shift. One more wave. Don't become one of them.
 
-ODD ZOMBIES is an offline, landscape, top-down survival shooter set in the quarantined Greyline industrial depot. The rebuild now uses real sprite animation, a scrolling tile-based world, touch aiming and multiple enemy/weapon behaviours.
+ODD ZOMBIES is a compact, landscape arcade survival game set in a quarantined industrial district. You are part of the night crew. The containment line is failing, the infected are adapting, and every shift ends with one question: how long can you hold?
 
-## Product scope
+## Brand identity
+- **Name:** ODD ZOMBIES: LAST SHIFT
+- **Personality:** tense, strange, resilient, darkly playful; never gory or realistic-horror
+- **Visual system:** midnight blue-black, oxidized steel, toxic acid-lime, warm amber warning lights
+- **Signature mark:** a broken containment ring with three infected eyes and a cracked jaw
+- **Typography:** condensed, heavy arcade headlines with clean readable HUD labels
+- **Brand line:** ONE MORE SHIFT. ONE MORE WAVE.
 
-- Android landscape, offline single-player.
-- Hybrid 2D: HD-style sprite animation + tiled illustrated environment + layered lighting and combat effects.
-- No multiplayer, accounts, servers, ads, or network dependency.
-- Gameplay characters and infected are drawn from PNG/WebP assets; primitive circles are reserved for bullets, particles, pickup markers and control indicators, not character bodies.
+## Game loop
+1. Choose a survivor.
+2. Move, aim automatically toward the nearest infected, and fire.
+3. Keep distance, dash through danger, and reload deliberately.
+4. Collect med kits and ammunition dropped by defeated enemies.
+5. Survive escalating shifts and defeat the elite mutant that appears at the shift threshold.
+6. Beat your personal best score.
 
-## Current playable systems in the rebuild branch
+## Survivors
+- **Scout:** fastest movement and fastest firing cadence.
+- **Tank:** slower movement, stronger shots, higher durability is not granted; positioning matters.
+- **Medic:** balanced movement and periodic passive healing.
 
-- **World:** 1920x1080 connected 2x2 depot map, 64px tile floor, a camera-follow viewport, barriers, cargo stacks, barrels, grates, hazard markings, lamps and toxic leaks. Player and AI movement are blocked by fixed cargo/drum collision areas.
-- **Survivors:** Scout uses Hormelz CC0 2DHD eight-direction walk and idle sheets. Tank and Medic use distinct Kenney character atlas poses for idle, weapon and reload states. Their full directional animation sets remain outstanding.
-- **Infected:** Riley Gombart CC0 walk (17 frames) and attack (9 frames) animation. Five gameplay archetypes are implemented: Drifter, Runner (lunge), Brute (heavy contact), Spitter (ranged acid projectile) and Warden (boss-sized elite). They currently share one animated base design with size and tint variation; unique class-specific art is still required.
-- **Combat:** left movement stick, right-side drag aim, held fire, reload, dash, hit feedback, bullet trails and impact particles. Aim falls back to nearest-target assistance until the player sets a manual aim direction.
-- **Weapons:** Pistol, SMG, Shotgun and Rifle firing profiles with independent magazines, cadence, spread, pellet count and damage. Tap the weapon/ammo label in the HUD to cycle.
-- **Survival loop:** escalating shifts, enemy spawns, boss encounter, ammunition and medkit pickups, score, streak, best-run persistence, pause, replay and five-shift victory state.
-- **Offline only:** experimental LAN code and network permissions were removed from this release branch.
+## Controls
+- Left virtual stick: move.
+- FIRE: shoot toward the nearest visible enemy.
+- DASH: short burst of speed, with a cooldown.
+- RELOAD: refill the magazine.
+- Top-right pause control or Android Back: pause/resume.
+- Pickups: walk over green med kits or amber ammo packs.
 
-This is still an alpha integration milestone. Some character/weapon combinations reuse available poses, enemy classes share one animation set, and the map uses a repeated 2x2 sector layout rather than a hand-authored campaign of unique rooms.
+## Current modes
+- **Offline Survival:** fully local single-player arcade loop.
+- **Host / Join Local Game:** experimental one-peer UDP position sync over the same Wi-Fi/hotspot. This currently displays the other player but does not synchronize enemies, bullets, damage, waves, score, or victory state. It is not yet a complete co-op mode.
 
-## Build and verification
-
-- Native Java + Android Canvas, with hardware acceleration enabled.
-- Minimum Android 6.0 / API 23; compile / target SDK 35.
+## Android project
+- Native Java + Android Canvas; no game engine dependency.
+- Minimum Android: 6.0 / API 23.
+- Compile / target SDK: 35.
 - Java 17, Android Gradle Plugin 8.7.3.
 - Build: `gradle --no-daemon :app:assembleDebug`.
-- GitHub Actions compiles the app, checks the APK's bundled sprite dimensions/counts, runs an Android emulator install/launch/gameplay smoke test, captures a screenshot, and computes SHA-256.
 
-See [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md) for provenance and license terms.
+## APK workflow
+GitHub Actions builds the debug APK, verifies that the file exists and is non-empty, computes SHA-256, and uploads the APK plus checksum as `odd-zombies-debug-apk`. Download the artifact from the latest successful Actions run.
 
-## Remaining before final release
-
-- Distinct animated sprite sets for Tank and Medic, including attack/reload/hit/death poses and weapon attachment alignment.
-- Unique sprite/animation designs for Runner, Brute, Spitter and Warden; class-specific hit/death animations.
-- Four weapon models/animations with recoil, shell/casing, muzzle and impact effects; original SFX/music and an in-game settings panel.
-- More varied authored depot sectors, prop occlusion/Y-sort, additional collision testing and environmental interactions.
-- Automated gameplay logic tests, stable emulator smoke run, physical-device install/launch, 20-minute playtest, performance measurements, accessibility and balance review, and release signing.
-
-A successful CI build proves compilation and packaging. Emulator smoke results are recorded separately, and neither replaces physical Android device testing.
+## Honest release status
+This is a development build, not a store-ready release. CI success verifies compilation and APK packaging, not physical-device runtime. Still outstanding: real-device playtesting across screen sizes, two-device multiplayer testing, full co-op simulation, reconnect and hotspot compatibility work, balance testing, accessibility review, and release signing. Do not advertise local multiplayer as fully playable co-op until those tests pass.
