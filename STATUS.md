@@ -23,3 +23,9 @@
 - The new run must pass the additional Android emulator launch test.
 - Real-phone touch feel, sustained performance and a complete campaign playthrough are not yet certified.
 - Directional walk cycles are in place; dedicated multi-frame attack, reload and death sheets remain a limitation.
+
+
+## Final packaging gate
+- The artifact workflow verifies all six role/enemy sprite atlases and the industrial prop atlas are inside the APK before checksum and upload.
+- No network permission is requested; the shipping branch is single-player/offline.
+- APK is a debug build; store signing and physical-device QA are not part of this delivery.
