@@ -30,7 +30,7 @@ public class ZombieGameView extends View {
     private static final int ACID=0xffc7e36b, GOLD=0xffffbd69, TEXT=0xffe9efdf;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private Bitmap playerSprite, playerHoldSprite, enemySprite, floorTile;
-    private Bitmap scoutWalk, drifterWalk, propAtlas;
+    private Bitmap scoutWalk, tankWalk, medicWalk, drifterWalk, runnerWalk, bruteWalk, propAtlas;
     private float cameraX,cameraY;
     private int playerFacing=3,weapon=0;
     private final Random rng=new Random();
@@ -105,7 +105,11 @@ public class ZombieGameView extends View {
         enemySprite=loadSprite("kenney/enemy.png");
         floorTile=loadSprite("kenney/tile.png");
         scoutWalk=loadSprite("generated/scout_walk_4x4.png");
+        tankWalk=loadSprite("generated/tank_walk_4x4.png");
+        medicWalk=loadSprite("generated/medic_walk_4x4.png");
         drifterWalk=loadSprite("generated/drifter_walk_4x4.png");
+        runnerWalk=loadSprite("generated/runner_walk_4x4.png");
+        bruteWalk=loadSprite("generated/brute_walk_4x4.png");
         propAtlas=loadSprite("generated/industrial_props_4x2.png");
         ToneGenerator tg=null;
         try{tg=new ToneGenerator(AudioManager.STREAM_MUSIC,45);}catch(Exception ignored){}
@@ -251,7 +255,8 @@ public class ZombieGameView extends View {
             if(target!=null)direction=directionRow(target.x-x,target.y-y);
         }
         int frame=Math.hypot(mx,my)>.12f?((int)(worldTime*8f)&3):0;
-        if(scoutWalk!=null)drawSheetFrame(c,scoutWalk,frame,direction,x,y,44*scale,58*scale);
+        Bitmap selected=hero==1?tankWalk:hero==2?medicWalk:scoutWalk;
+        if(selected!=null)drawSheetFrame(c,selected,frame,direction,x,y,44*scale,58*scale);
         else{
             Bitmap sprite=(fireHeld&&playerHoldSprite!=null)?playerHoldSprite:playerSprite;
             if(sprite!=null)drawSprite(c,sprite,x,y,42*scale,54*scale,(float)Math.toDegrees(Math.atan2(my,mx)));
@@ -472,7 +477,8 @@ public class ZombieGameView extends View {
         float bob=(float)Math.sin(e.phase)*2.2f;
         int direction=directionRow(px-e.x,py-e.y),frame=((int)(e.phase*1.35f)&3);
         float scale=e.type==3?1.82f:e.type==2?1.35f:e.type==1?1.08f:1f;
-        if(drifterWalk!=null)drawSheetFrame(c,drifterWalk,frame,direction,e.x,e.y+bob,42*scale,56*scale);
+        Bitmap infected=e.type==1?runnerWalk:e.type>=2?bruteWalk:drifterWalk;
+        if(infected!=null)drawSheetFrame(c,infected,frame,direction,e.x,e.y+bob,42*scale,56*scale);
         else if(enemySprite!=null)drawSprite(c,enemySprite,e.x,e.y+bob,38*scale,48*scale,(float)Math.toDegrees(Math.atan2(py-e.y,px-e.x)));
         else drawEnemyFallback(c,e);
         if(SystemClock.uptimeMillis()<e.hitUntil){
