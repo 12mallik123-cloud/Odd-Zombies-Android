@@ -28,10 +28,31 @@ jobs:
           python -m pip install --disable-pip-version-check --quiet Pillow
           python tools/generate_art.py
           test -s app/src/main/assets/generated/scout_walk_4x4.png
+          test -s app/src/main/assets/generated/tank_walk_4x4.png
+          test -s app/src/main/assets/generated/medic_walk_4x4.png
           test -s app/src/main/assets/generated/drifter_walk_4x4.png
+          test -s app/src/main/assets/generated/runner_walk_4x4.png
+          test -s app/src/main/assets/generated/brute_walk_4x4.png
           test -s app/src/main/assets/generated/industrial_props_4x2.png
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Android emulator install and launch smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell am force-stop com.oddzombies.game
+            adb shell am start -n com.oddzombies.game/.MainActivity
+            sleep 5
+            adb shell pidof com.oddzombies.game
+            if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
+              adb logcat -d -s AndroidRuntime:E
+              exit 1
+            fi
       - name: Verify APK and generate checksum
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
