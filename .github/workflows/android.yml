@@ -23,6 +23,13 @@ jobs:
           accept-android-sdk-licenses: true
       - name: Install build SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Generate hybrid 2D sprite and prop atlases
+        run: |
+          python -m pip install --disable-pip-version-check --quiet Pillow
+          python tools/generate_art.py
+          test -s app/src/main/assets/generated/scout_walk_4x4.png
+          test -s app/src/main/assets/generated/drifter_walk_4x4.png
+          test -s app/src/main/assets/generated/industrial_props_4x2.png
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify APK and generate checksum
