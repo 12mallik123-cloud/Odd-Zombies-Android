@@ -12,7 +12,8 @@
 - Expanded the world to 1800×1200 with camera follow and obstacle collision.
 - Added bullet trails, muzzle flashes and hit feedback.
 - Added Carbine, Shotgun, SMG and Heavy weapon profiles with separate fire rates, damage, spread and magazines.
-- Added Walker, Runner, Brute and Brute boss enemy classes.
+- Added Walker, Runner, Brute and Brute boss enemy classes, with visible wind-up telegraphs and timed melee attacks.
+- Added a five-shift campaign finale after defeating the fifth Brute boss.
 - Updated menu presentation for offline single-player.
 - Bumped the Android package version to 0.3.0.
 - CI now includes Android emulator install/launch smoke testing before artifact upload.
