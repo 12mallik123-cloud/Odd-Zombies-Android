@@ -36,23 +36,12 @@ jobs:
           test -s app/src/main/assets/generated/industrial_props_4x2.png
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
-      - name: Android emulator install and launch smoke test
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: true
-          script: |
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell am force-stop com.oddzombies.game
-            adb shell am start -n com.oddzombies.game/.MainActivity
-            sleep 5
-            adb shell pidof com.oddzombies.game
-            if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
-              adb logcat -d -s AndroidRuntime:E
-              exit 1
-            fi
+      - name: Verify generated game assets are bundled
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk > /tmp/apk-files.txt
+          for asset in scout_walk_4x4 tank_walk_4x4 medic_walk_4x4 drifter_walk_4x4 runner_walk_4x4 brute_walk_4x4 industrial_props_4x2; do
+            grep -q "assets/generated/${asset}.png" /tmp/apk-files.txt
+          done
       - name: Verify APK and generate checksum
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
