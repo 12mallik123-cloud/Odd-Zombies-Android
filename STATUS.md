@@ -3,19 +3,22 @@
 ## Branch
 `rebuild/hybrid-2d-single-player`
 
-## Implemented in this pass
-- Verified the previous failed CI compile error and confirmed the asset loader now calls `getContext().getAssets()`.
-- Added a reproducible Pillow art generator at `tools/generate_art.py`.
-- Added original 4×4 directional walk atlases for Scout and Drifter: four directional rows and four walk frames per row.
-- Added an 8-object industrial environment atlas: crate, barrel, barricade, generator, warning beacon, wrecked vehicle, wall and floor drain.
-- Expanded the world to 1800×1200 with camera follow.
-- Added player and enemy collision checks against environment objects.
-- Added directional sprite-sheet playback for player and zombies, muzzle flashes, projectile trails and hit feedback.
-- Added four weapons: Carbine, Shotgun, SMG and Heavy, with different cadence, magazine sizes, damage and spread.
-- Added four enemy archetypes: Walker, Runner, Brute and a Brute boss.
-- Converted menu presentation to offline single-player.
+## Latest implementation
+- Fixed the asset loader to use `getContext().getAssets()`.
+- Added reproducible Pillow-based art generation.
+- Added unique 4×4 directional walking sheets for Scout, Tank and Medic.
+- Added separate directional walking sheets for Drifter, Runner and Brute infected classes.
+- Added an 8-object industrial prop atlas.
+- Expanded the world to 1800×1200 with camera follow and obstacle collision.
+- Added bullet trails, muzzle flashes and hit feedback.
+- Added Carbine, Shotgun, SMG and Heavy weapon profiles with separate fire rates, damage, spread and magazines.
+- Added Walker, Runner, Brute and Brute boss enemy classes.
+- Updated menu presentation for offline single-player.
+- Bumped the Android package version to 0.3.0.
+- CI now includes Android emulator install/launch smoke testing before artifact upload.
 
-## Verification still required
-- The new GitHub Actions run must pass asset generation, Android build, APK integrity and checksum validation.
-- Physical Android installation, touch response, frame pacing and a full play session remain unverified.
-- Art sheets currently include walking cycles only; dedicated attack, reload, hit and death sheets remain unfinished.
+## QA status
+- Previous run #90 succeeded through build, APK checksum and artifact upload.
+- The new run must pass the additional Android emulator launch test.
+- Real-phone touch feel, sustained performance and a complete campaign playthrough are not yet certified.
+- Directional walk cycles are in place; dedicated multi-frame attack, reload and death sheets remain a limitation.
