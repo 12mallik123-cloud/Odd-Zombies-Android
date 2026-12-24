@@ -601,7 +601,7 @@ public class ZombieGameView extends View {
         if(!started){
             if(action==MotionEvent.ACTION_DOWN){
                 if(y>280&&y<390){int pick=(int)((x-183)/205);if(pick>=0&&pick<3)selectedHero=pick;}
-                else if(y>390&&y<455&&x>300&&x<660){networkMode=false;startRun();}
+                else if(y>390&&y<455&&x>300&&x<660){startRun();}
                 
                 invalidate();return true;
             }
