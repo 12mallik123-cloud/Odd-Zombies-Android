@@ -63,15 +63,16 @@ public class ZombieGameView extends View {
     private float viewScale=1f,viewOffsetX,viewOffsetY;
     private int waveKills;
     private int waveGoal=12;
-    private boolean bossSpawned;
+    private boolean bossSpawned,campaignWon;
     private final RectF tmp=new RectF();
 
     private static final class Enemy {
         float x,y,r,speed,hp,maxHp,phase;
-        long hitUntil;
+        long hitUntil,nextAttackAt,windupUntil;
         int type;
         Enemy(float x,float y,int type,int wave){
             this.x=x;this.y=y;this.type=type;phase=(float)Math.random()*6.28f;
+            nextAttackAt=SystemClock.uptimeMillis()+900;
             r=type==3?34:type==2?24:type==1?18:15;
             speed=(type==3?26:type==2?34:type==1?78:53)+Math.min(24,wave*1.0f);
             maxHp=hp=(type==3?72:type==2?12:type==1?4.5f:2.3f)+wave*(type==3?2.2f:type==2?.8f:.32f);
@@ -325,7 +326,7 @@ public class ZombieGameView extends View {
             else beginReload();
         }
         if(reloading&&now-lastReload>1050){ammo=ammoCapacity();reloading=false;sound(3);}
-        if(now-lastSpawn>Math.max(310,1250-wave*42)){
+        if(!bossSpawned&&now-lastSpawn>Math.max(310,1250-wave*42)){
             spawnEnemy();lastSpawn=now;
         }
         if(kills>=wave*waveGoal&&!bossSpawned){
@@ -333,9 +334,9 @@ public class ZombieGameView extends View {
             showToast("ELITE MUTANT INBOUND");
         }
         if(bossSpawned&&enemies.isEmpty()){
-            wave++;waveKills=0;bossSpawned=false;hp=Math.min(100,hp+18);ammo=18;
-            showToast("WAVE "+wave+" • SUPPLY RESTORED");
-            sound(4);
+            if(wave>=5){campaignWon=true;showToast("CAMPAIGN SECURED");finishRun();}
+            else{wave++;waveKills=0;bossSpawned=false;hp=Math.min(100,hp+18);ammo=ammoCapacity();
+                showToast("SHIFT "+wave+" • SUPPLY RESTORED");sound(4);}
         }
         updateBullets(dt);
         updateEnemies(dt,now);
@@ -404,7 +405,7 @@ public class ZombieGameView extends View {
                         score+=points+Math.min(200,combo*3);
                         if(kills%8==0)hp=Math.min(100,hp+3);
                         if(rng.nextFloat()<.18f)pickups.add(new Pickup(e.x,e.y,rng.nextInt(2)));
-                        sound(e.type==2?5:4);
+                        sound(e.type>=2?5:4);
                     }
                     break;
                 }
@@ -421,11 +422,17 @@ public class ZombieGameView extends View {
             float ny=e.y+dy/d*e.speed*dt;
             if(!isBlocked(e.x,ny,e.r*.72f))e.y=ny;
             e.phase+=dt*5.5f;
-            if(d<e.r+17&&now-lastDamage>620){
-                int damage=e.type==3?22:e.type==2?14:e.type==1?9:6;
-                hp=Math.max(0,hp-damage);lastDamage=now;damageFlash=now+160;
-                burst(px,py,8,0xffff6858);sound(6);
-                if(hp<=0)finishRun();
+            if(d<e.r+48&&e.windupUntil==0&&now>=e.nextAttackAt){
+                e.windupUntil=now+260;
+            }
+            if(e.windupUntil>0&&now>=e.windupUntil){
+                if(d<e.r+38){
+                    int damage=e.type==3?22:e.type==2?14:e.type==1?9:6;
+                    hp=Math.max(0,hp-damage);damageFlash=now+180;
+                    burst(px,py,8,0xffff6858);sound(6);
+                    if(hp<=0)finishRun();
+                }
+                e.windupUntil=0;e.nextAttackAt=now+(e.type==3?1350:1050);
             }
         }
     }
@@ -435,7 +442,7 @@ public class ZombieGameView extends View {
             Pickup d=it.next();d.life-=dt;
             if(dist(px,py,d.x,d.y)<34){
                 if(d.type==0){hp=Math.min(100,hp+25);showToast("MED KIT +25");}
-                else{ammo=18;reloading=false;showToast("AMMO REFILL");}
+                else{ammo=ammoCapacity();reloading=false;showToast("AMMO REFILL");}
                 sound(4);burst(d.x,d.y,12,d.type==0?0xff80c7ad:GOLD);it.remove();
             }else if(d.life<=0)it.remove();
         }
@@ -490,6 +497,11 @@ public class ZombieGameView extends View {
             int color=e.type==3?0xffff875d:e.type==2?0xffc58e54:ACID;
             box(c,e.x-e.r,e.y-e.r-13,e.r*2*Math.max(0,e.hp/e.maxHp),5,color,color);
         }
+        if(e.windupUntil>SystemClock.uptimeMillis()){
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0xccff9b5e);
+            c.drawCircle(e.x,e.y,e.r+10,p);p.setStyle(Paint.Style.FILL);
+            p.setColor(0x99ff9b5e);p.setStrokeWidth(2);c.drawLine(e.x,e.y,px,py,p);
+        }
         if(e.type==3)text(c,"BRUTE",e.x,e.y-e.r-20,11,0xffffb36e,true);
     }
     private void drawEnemyFallback(Canvas c,Enemy e){
@@ -542,8 +554,8 @@ public class ZombieGameView extends View {
     }
     private void drawGameOver(Canvas c){
         p.setColor(0xd9080d12);c.drawRect(0,0,W,H,p);
-        text(c,"SHIFT OVER",480,190,44,0xffffbd69,true);
-        text(c,"YOU HELD THE LINE.",480,220,15,0xffb8c8b6,true);
+        text(c,campaignWon?"CAMPAIGN CLEARED":"SHIFT OVER",480,190,44,campaignWon?ACID:0xffffbd69,true);
+        text(c,campaignWon?"THE DISTRICT IS SECURE.":"YOU HELD THE LINE.",480,220,15,0xffb8c8b6,true);
         text(c,"KILLS  "+kills+"     SCORE  "+score+"     BEST  "+best,480,264,20,TEXT,true);
         text(c,"BEST STREAK  x"+comboBest,480,290,13,ACID,false);
         box(c,350,324,260,62,0xff304936,ACID);text(c,"PLAY AGAIN",480,363,21,TEXT,true);
@@ -667,7 +679,7 @@ public class ZombieGameView extends View {
     private void resetRun(){
         enemies.clear();bullets.clear();particles.clear();pickups.clear();
         px=WORLD_W/2f;py=WORLD_H/2f;cameraX=cameraY=0;hp=100;weapon=0;ammo=ammoCapacity();kills=score=0;wave=1;combo=comboBest=waveKills=0;
-        bossSpawned=false;dead=paused=false;saved=false;reloading=false;fireHeld=false;
+        bossSpawned=false;campaignWon=false;dead=paused=false;saved=false;reloading=false;fireHeld=false;
         joyId=fireId=-1;mx=my=0;remoteVisible=false;
     }
     @Override protected void onDetachedFromWindow(){
