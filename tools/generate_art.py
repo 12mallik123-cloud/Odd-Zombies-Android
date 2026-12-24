@@ -65,6 +65,32 @@ def soldier_frame(phase):
     d.rectangle((90,47,96,51), fill=(190,151,82,255))
     return im
 
+def tank_frame(phase):
+    im = soldier_frame(phase)
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((38,29,89,68), radius=12, fill=(49,58,58,255), outline=(15,21,22,255), width=4)
+    d.rounded_rectangle((44,35,83,61), radius=8, fill=(82,77,57,255), outline=(151,132,83,255), width=3)
+    d.polygon(((40,34),(51,29),(57,43),(48,51)), fill=(120,98,62,255), outline=(25,28,25,255))
+    d.polygon(((79,29),(91,35),(84,52),(75,44)), fill=(120,98,62,255), outline=(25,28,25,255))
+    d.rectangle((57,41,68,54), fill=(33,43,45,255), outline=(169,145,85,255), width=2)
+    d.line((59,45,66,45), fill=(218,184,104,255), width=2)
+    d.line((59,50,66,50), fill=(218,184,104,255), width=2)
+    return im
+
+
+def medic_frame(phase):
+    im = soldier_frame(phase)
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((43,31,87,66), radius=10, fill=(57,72,68,255), outline=(16,23,23,255), width=3)
+    d.rounded_rectangle((51,37,78,60), radius=5, fill=(183,190,166,255), outline=(36,51,49,255), width=2)
+    d.rectangle((60,40,68,57), fill=(47,131,127,255))
+    d.rectangle((55,45,73,52), fill=(47,131,127,255))
+    d.rounded_rectangle((82,31,99,59), radius=5, fill=(44,93,91,255), outline=(12,25,27,255), width=3)
+    d.line((87,36,94,36), fill=(168,201,180,255), width=2)
+    d.line((87,41,94,41), fill=(168,201,180,255), width=2)
+    return im
+
+
 def zombie_frame(phase):
     im = Image.new("RGBA", (S,S), (0,0,0,0))
     d = ImageDraw.Draw(im)
@@ -112,6 +138,30 @@ def make_sheet(filename, draw_frame):
             sheet.alpha_composite(frame, (col*S,row*S))
     sheet.save(OUT/filename, optimize=True)
 
+def runner_frame(phase):
+    im = zombie_frame(phase)
+    d = ImageDraw.Draw(im)
+    d.line((37,48,26,34,20,25), fill=(112,128,75,255), width=6)
+    d.line((83,49,97,37,106,28), fill=(112,128,75,255), width=6)
+    d.line((26,34,21,28), fill=(202,83,54,255), width=3)
+    d.line((97,37,105,30), fill=(202,83,54,255), width=3)
+    return im
+
+
+def brute_frame(phase):
+    im = zombie_frame(phase)
+    d = ImageDraw.Draw(im)
+    d.ellipse((25,27,103,78), fill=(55,61,44,255), outline=(15,20,15,255), width=4)
+    d.polygon(((31,38),(23,24),(43,29),(50,44)), fill=(103,91,57,255), outline=(18,22,17,255))
+    d.polygon(((97,38),(106,24),(84,29),(78,44)), fill=(103,91,57,255), outline=(18,22,17,255))
+    d.rounded_rectangle((43,38,86,74), radius=11, fill=(70,75,49,255), outline=(20,25,17,255), width=4)
+    d.line((50,48,80,48), fill=(137,135,85,255), width=3)
+    d.line((50,58,80,58), fill=(137,135,85,255), width=3)
+    d.polygon(((53,66),(60,82),(65,67)), fill=(177,172,129,255), outline=(26,27,19,255))
+    d.polygon(((69,66),(76,82),(80,65)), fill=(177,172,129,255), outline=(26,27,19,255))
+    return im
+
+
 def make_props():
     t=96
     atlas=Image.new("RGBA",(t*4,t*2),(0,0,0,0))
@@ -157,6 +207,10 @@ def make_props():
     atlas.save(OUT/"industrial_props_4x2.png", optimize=True)
 
 make_sheet("scout_walk_4x4.png", soldier_frame)
+make_sheet("tank_walk_4x4.png", tank_frame)
+make_sheet("medic_walk_4x4.png", medic_frame)
 make_sheet("drifter_walk_4x4.png", zombie_frame)
+make_sheet("runner_walk_4x4.png", runner_frame)
+make_sheet("brute_walk_4x4.png", brute_frame)
 make_props()
-print("Generated Scout, Drifter and industrial prop atlases in", OUT)
+print("Generated distinct survivor, infected and industrial object atlases in", OUT)
