@@ -617,8 +617,7 @@ public class ZombieGameView extends View {
             if(action==MotionEvent.ACTION_DOWN){
                 if(y>280&&y<390){int pick=(int)((x-183)/205);if(pick>=0&&pick<3)selectedHero=pick;}
                 else if(y>390&&y<455&&x>300&&x<660){networkMode=false;startRun();}
-                else if(y>455&&x>190&&x<460){networkMode=true;started=true;startRun();multiplayer.startHost();showToast("HOST STARTING");}
-                else if(y>455&&x>500&&x<770){networkMode=true;multiplayer.discoverAndJoin();}
+                
                 invalidate();return true;
             }
             return true;
@@ -633,7 +632,7 @@ public class ZombieGameView extends View {
         if(dead){
             if(action==MotionEvent.ACTION_DOWN){
                 if(y>315&&y<390&&x>320&&x<640){resetRun();startRun();}
-                else if(y>395&&y<455&&x>320&&x<640){started=false;dead=false;networkMode=false;multiplayer.disconnect();}
+                else if(y>395&&y<455&&x>320&&x<640){resetRun();started=false;dead=false;networkMode=false;multiplayer.disconnect();}
             }
             return true;
         }
@@ -670,7 +669,7 @@ public class ZombieGameView extends View {
     }
     public boolean handleBackPressed(){
         if(!started)return false;
-        if(dead){started=false;dead=false;networkMode=false;multiplayer.disconnect();}
+        if(dead){resetRun();started=false;dead=false;networkMode=false;multiplayer.disconnect();}
         else paused=!paused;
         fireHeld=false;mx=my=0;lastFrame=SystemClock.uptimeMillis();invalidate();
         return true;
